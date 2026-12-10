@@ -16,8 +16,11 @@ prod-build:
 	pnpm --filter api deploy --prod apps/api/.deploy
 	pnpm --filter auth deploy --prod apps/auth/.deploy
 	$(PROD) build
+# one at a time and with a second try, the registry can refuse new packages that are created at the same moment
 prod-push:
-	$(PROD) push
+	for service in api auth web gateway maintainer; do \
+		$(PROD) push $$service || { sleep 15; $(PROD) push $$service; } || exit 1; \
+	done
 prod-pull:
 	$(PROD) pull
 prod-up:
