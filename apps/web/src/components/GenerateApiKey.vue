@@ -32,6 +32,7 @@ import { NotificationTypes, useNotificationStore } from '@/store/notification';
 const notificationStore = useNotificationStore();
 
 const keyContainer = ref(null);
+const key = ref(undefined);
 
 const copyToClickboard = async () => {
     keyContainer.value.select();
@@ -51,34 +52,22 @@ const copyToClickboard = async () => {
         })
     }
 }
-</script>
 
-<script>
-export default {
-    data() {
-        return {
-            key: undefined
-        }
-    },
-    methods: {
-        async getNewKey() {
-            const res = await fetch("/user/generatePermaKey", {
-                method: "GET",
-                credentials: "include"
-            });
+const getNewKey = async () => {
+    const res = await fetch("/user/generatePermaKey", {
+        method: "GET",
+        credentials: "include"
+    });
 
-            if (res.ok) {
-                const data = await res.json();
-                this.key = data.result;
-            } else {
-                notificationStore.addNotification({
-                    type: NotificationTypes.NOTIFICATION,
-                    level: 1,
-                    title: "To genedate api key"
-                });
-            }
-
-        }
+    if (res.ok) {
+        const data = await res.json();
+        key.value = data.result;
+    } else {
+        notificationStore.addNotification({
+            type: NotificationTypes.NOTIFICATION,
+            level: 1,
+            title: "Failed to generate api key"
+        });
     }
 }
 </script>

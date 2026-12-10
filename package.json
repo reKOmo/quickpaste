@@ -16,7 +16,8 @@
     "local-publish": "turbo run local-publish",
     "install-yalcked-packages": "turbo run install-yalcked-packages",
     "generate-yalc": "turbo run generate-yalc",
-    "test": "turbo run test"
+    "test": "turbo run test",
+    "test:e2e": "pnpm --filter e2e test:e2e"
   },
   "devDependencies": {
     "eslint": "^10.16.0",

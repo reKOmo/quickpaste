@@ -119,10 +119,20 @@ Due to low RAM in used hosts and github runners application requires pre-buildin
 
 # Tests
 
-Backend tests don't need Docker or any env files. They start their own Postgres and a fake S3 server.
+Tests don't need Docker or any env files. They start their own Postgres and a fake S3 server.
 
 ```
 pnpm install --shamefully-hoist
-pnpm test                     # everything
+pnpm test                     # api, auth and web components
 pnpm --filter api test        # only one app
 ```
+
+End-to-end tests build the whole app, run it on port 8190 with a fake GitHub login and click through it in a browser.
+
+```
+pnpm --filter e2e exec playwright install chromium   # once, and after updating Playwright
+pnpm test:e2e
+pnpm test:e2e account.spec.ts                        # only one file
+```
+
+Logs of the services are in `packages/e2e/node_modules/.cache/logs`.

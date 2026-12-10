@@ -4,7 +4,6 @@ import { parseQuery } from "./finalize";
 export default defineEventHandler(async (e) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const query: any = parseQuery(e.node.req.url!.split('?')[1]);
-    console.log(query);
     if (!query.code) {
         await sendRedirect(e, "/user/login/finalize?fail=1", 302);
         return;

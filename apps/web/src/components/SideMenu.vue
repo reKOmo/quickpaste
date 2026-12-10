@@ -13,16 +13,16 @@
                 class="select-none font-bold bg-clip-text text-lg m-2 text-transparent bg-gradient-to-tr from-green to-orange text-center cursor-pointer">
                 Options
                 <span class="text-green ml-2">
-                    <font-awesome-icon :icon="['fas', 'fa-caret-down']" :rotation="rotation" />
+                    <font-awesome-icon :icon="['fas', 'fa-caret-down']" :rotation="menuOpen ? 180 : null" />
                 </span>
             </a>
-            <div ref="moreOptionsMenu"
-                class="overflow-hidden hidden px-4 py-4 text-xl px-4 bg-blue rounded shadow-md shadow-black/50">
+            <div :class="{ hidden: !menuOpen }"
+                class="overflow-hidden px-4 py-4 text-xl px-4 bg-blue rounded shadow-md shadow-black/50">
                 <div class="w-full flex items-center">
                     <label class="w-1/3">Private</label>
                     <input v-model="priv" :disabled="!loggedIn" type="checkbox"
                         class="h-4 w-4 rounded border-3 border-black bg-darkgray accent-darkgray text-blue">
-                    <span class="text-sm text-gray-500 px-4">Logged in users only</span>
+                    <span v-if="!loggedIn" class="text-sm text-gray-500 px-4">Logged in users only</span>
                 </div>
                 <div class="w-full flex items-center">
                     <label class="w-1/3">Password</label>
@@ -41,7 +41,7 @@ export default {
             title: this.options !== undefined ? this.options.title : "",
             priv: this.options !== undefined ? this.options.isPrivate : false,
             password: this.options !== undefined && this.options.password.length > 0 ? this.options.password : "",
-            rotation: null
+            menuOpen: false
         }
     },
     props: {
@@ -66,8 +66,7 @@ export default {
             })
         },
         toggleMenu() {
-            this.$refs["moreOptionsMenu"].classList.toggle("hidden");
-            this.rotation = this.rotation === null ? 180 : null;
+            this.menuOpen = !this.menuOpen;
         }
     }
 }

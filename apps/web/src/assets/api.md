@@ -18,6 +18,10 @@ For password protected pastes use `Paste-Authorization` header to send the requi
 ```text
     Paste-Authorization: sOme PaSSword1
 ```
+Passwords that start or end with a space have to be percent-encoded and prefixed with `UTF-8''`:
+```text
+    Paste-Authorization: UTF-8''%20password%20
+```
 
 <br>
 

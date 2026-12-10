@@ -205,6 +205,14 @@ describe("paste passwords with special characters", () => {
         expect((await open(id, utf8(password + "x"))).status).toBe(401);
     });
 
+    it.each([" spaces ", "zażółć", "100%"])("accepts '%s' sent percent-encoded", async (password) => {
+        const id = await createPaste(owner, { password });
+
+        expect((await open(id, "UTF-8''" + encodeURIComponent(password))).status).toBe(200);
+        expect((await open(id, "UTF-8''" + encodeURIComponent(password + "x"))).status).toBe(401);
+        expect((await open(id, "UTF-8''%")).status).toBe(401);
+    });
+
     it("still accepts latin1", async () => {
         expect((await open(await createPaste(owner, { password: "café" }), "café")).status).toBe(200);
     });

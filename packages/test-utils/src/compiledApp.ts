@@ -5,14 +5,10 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 
-/*
-    Compiles the app like `pnpm build` does and requests a path from it in a plain node process.
-    The other tests run the TypeScript sources through vitest, so only this one notices type errors
-    and packages that can't be loaded by the compiled CommonJS code.
-*/
-export async function requestFromCompiledApp(appDirectory: string, path: string): Promise<{ status: number, body: unknown }> {
+// Compiles the app like `pnpm build` does, but without touching the committed build. Returns path to the output
+export async function compileApp(appDirectory: string, name: string): Promise<string> {
     // inside node_modules, so it is git ignored and dependencies still resolve
-    const outDir = join(appDirectory, "node_modules", ".cache", "test-build");
+    const outDir = join(appDirectory, "node_modules", ".cache", name);
     await rm(outDir, { recursive: true, force: true });
 
     try {
@@ -24,6 +20,17 @@ export async function requestFromCompiledApp(appDirectory: string, path: string)
     } catch (err) {
         throw new Error(`Compilation failed:\n${(err as { stdout: string }).stdout}`, { cause: err });
     }
+
+    return outDir;
+}
+
+/*
+    Requests a path from the compiled app running in a plain node process.
+    The other tests run the TypeScript sources through vitest, so only this one notices type errors
+    and packages that can't be loaded by the compiled CommonJS code.
+*/
+export async function requestFromCompiledApp(appDirectory: string, path: string): Promise<{ status: number, body: unknown }> {
+    const outDir = await compileApp(appDirectory, "test-build");
 
     const script = `
         const { app } = require(${JSON.stringify(join(outDir, "app.js"))});

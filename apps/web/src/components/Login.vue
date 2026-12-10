@@ -16,7 +16,8 @@
     const userStore = useUserStore();
     if (import.meta.client) {
         if (loggedIn && userStore.userData == undefined) {
-            await userStore.getUser();
+            // don't await, it would block the whole page until the account loads
+            userStore.getUser().catch(console.error);
         }
     }
 </script>

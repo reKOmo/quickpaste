@@ -17,8 +17,6 @@ const getPasteParams = Joi.object({
 async function getUserInfo(req: FullRequest, res: Response) {
     const userId = req.additional.user;
 
-    console.log(req.additional);
-
     try {
         const dbData = await db.query("SELECT * FROM users WHERE users.id = $1", [userId]);
 
