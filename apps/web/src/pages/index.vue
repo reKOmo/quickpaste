@@ -45,7 +45,8 @@
 
   const userStore = useUserStore();
   const notificationStore = useNotificationStore();
-  const loggedIn = userStore.user() != undefined;
+  // the account can load after the page
+  const loggedIn = computed(() => userStore.user() != undefined);
   let postingPaste = ref(false);
   let createdPaste =  ref(undefined);
   let requestCode = ref(200);

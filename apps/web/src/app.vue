@@ -14,7 +14,7 @@
 
 <script setup>
 //set session cookie
-if (process.server) {
+if (import.meta.server) {
     const key = useCookie("quickpaste_auth", {
         httpOnly: true
     });
@@ -25,5 +25,7 @@ if (process.server) {
             key.value = data.result;
         }
     }
+    // pages can't read a new key from the request cookies. Don't use useState here, it would expose the key in HTML
+    useRequestEvent().context.authKey = key.value;
 }
 </script>

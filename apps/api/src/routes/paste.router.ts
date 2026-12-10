@@ -12,7 +12,7 @@ import { limitDailyAccess } from "../middlewares/LimitDailyAccess";
 
 const router = Router();
 
-router.use("*", express.json(), cookieParser());
+router.use(express.json(), cookieParser());
 
 router.post("/", parseRequest, limitDailyAccess, checkUploadPaste, uploadPaste);
 

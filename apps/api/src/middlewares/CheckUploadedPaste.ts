@@ -29,7 +29,7 @@ const userPaste = Joi.object({
 });
 
 export async function checkUploadPaste(req: FullRequest, res: Response, next: () => void) {
-    const validPaste = userPaste.validate(req.body);
+    const validPaste = userPaste.validate(req.body ?? {});
 
     if (validPaste.error) {
         res.status(400).send(ServerResponse(false, validPaste.error.details[0].message));

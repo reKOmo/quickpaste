@@ -1,9 +1,8 @@
 import { Request, Response } from "express";
 import Joi from "joi";
 import * as db from "../services/db.service";
-import axios from "axios";
 import { generateTempKey } from "../services/tokens.service";
-import axiosRetry from "axios-retry";
+import { fetchWithRetry } from "../utils/FetchWithRetry";
 
 const loginData = Joi.object({
     type: Joi.string().valid("github").required(),
@@ -11,7 +10,7 @@ const loginData = Joi.object({
 });
 
 async function login(req: Request, res: Response) {
-    const body = req.body;
+    const body = req.body ?? {};
     const data = loginData.validate(body);
 
     if (data.error) {
@@ -27,7 +26,7 @@ async function login(req: Request, res: Response) {
                 break;
         }
     } catch (err) {
-        console.log(err)
+        console.log(err);
         res.status(500).send(err);
         return;
     }
@@ -35,15 +34,8 @@ async function login(req: Request, res: Response) {
     res.send(token);
 }
 
-async function loginGithub(data: any): Promise<string> {
-
-    axiosRetry(axios, {
-        retries: 3
-    });
-
-    const res = await axios({
-        url: "https://api.github.com/user",
-        method: "GET",
+async function loginGithub(data: { type: string, token: string }): Promise<string> {
+    const res = await fetchWithRetry("https://api.github.com/user", {
         headers: {
             "Authorization": `token ${data.token}`
         }
@@ -53,7 +45,7 @@ async function loginGithub(data: any): Promise<string> {
         throw new Error("Failed to login with github");
     }
 
-    const userData = await res.data;
+    const userData = await res.json();
 
     const username = userData.login;
     const userId = userData.id;

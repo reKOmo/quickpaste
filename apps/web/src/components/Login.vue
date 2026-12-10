@@ -14,9 +14,10 @@
     import { useUserStore } from '../store/user';
     const loggedIn = useCookie("logged_in").value;
     const userStore = useUserStore();
-    if (process.client) {
+    if (import.meta.client) {
         if (loggedIn && userStore.userData == undefined) {
-            await userStore.getUser();
+            // don't await, it would block the whole page until the account loads
+            userStore.getUser().catch(console.error);
         }
     }
 </script>

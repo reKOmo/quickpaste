@@ -1,0 +1,19 @@
+{
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        "rootDir": "../../..",
+        "noEmit": true,
+        "composite": false,
+        "declaration": false,
+        "declarationMap": false,
+        // tests are run by vitest, which loads them as ES modules
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "target": "ES2022",
+        "allowImportingTsExtensions": true
+    },
+    "include": [
+        ".",
+        "../../../packages/test-utils/src"
+    ]
+}

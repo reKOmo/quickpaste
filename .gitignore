@@ -7,13 +7,20 @@ node_modules*
 
 # testing
 coverage
+test-results
+playwright-report
 
 # nuxt
 .nuxt
 .nitro
 .cache
-!.output/*
-!**/.output/server/node_modules
+.output
+
+# build output
+/apps/*/build
+/apps/*/.deploy
+/packages/*/dist
+*.tsbuildinfo
 
 # misc
 .DS_Store

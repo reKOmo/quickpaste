@@ -83,42 +83,31 @@ const refreshPastes = async () => {
 
 const loadMorePastes = async () => {
     const scrollAm = pasteContainer.value.scrollTop + pasteContainer.value.clientHeight;
-    if (nextPageId && scrollAm > pasteContainer.value.scrollHeight - 20 && !loadingMore) {
-        loadingMore = true;
-        const res = await $fetch(`/api/user/pastes?pageId=${this.nextPageId}`, {
-            credentials: "include",
-            parseResponse: JSON.parse
-        });
+    if (nextPageId.value !== undefined && scrollAm > pasteContainer.value.scrollHeight - 20 && !loadingMore.value) {
+        loadingMore.value = true;
+        try {
+            const res = await $fetch(`/api/user/pastes?pageId=${nextPageId.value}`, {
+                credentials: "include",
+                parseResponse: JSON.parse
+            });
 
 
-        nextPageId = res.result.nextPage;
+            nextPageId.value = res.result.nextPage;
 
-        for (let i = 0; i < res.result.pastes.length; i++) {
-            res.result.pastes[i].created = (new Date(res.result.pastes[i].created)).toLocaleDateString();
+            for (let i = 0; i < res.result.pastes.length; i++) {
+                res.result.pastes[i].created = (new Date(res.result.pastes[i].created)).toLocaleDateString();
+            }
+
+            pastes.value = pastes.value.concat(res.result.pastes);
+        } finally {
+            loadingMore.value = false;
         }
-
-        pastes = pastes.concat(res.result.pastes);
-
-        loadingMore = false;
     }
 }
 
-const updateTitle = (username) => {
-    document.title = `Quickpaste | ${username}`;
-}
-
-if (process.client) {
-    let username = userStore.username();
-    if (username == "") {
-        setTimeout(() => {
-            let username = userStore.username();
-            updateTitle(username);
-        }, 200)
-    } else {
-        updateTitle(username);
-    }
-
-}
+useHead({
+    title: () => userStore.username() ? `Quickpaste | ${userStore.username()}` : "Quickpaste"
+});
 
 onMounted(() => {
     if (pastes.value.length === 0) refreshPastes();

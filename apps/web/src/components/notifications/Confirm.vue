@@ -1,5 +1,5 @@
 <template>
-    <div class="bg-gradient-to-tr from-green to-orange rounded p-4 flex flex-col justify-center items-center mb-px-60">
+    <div class="bg-gradient-to-tr from-green to-orange rounded p-4 flex flex-col justify-center items-center mb-60">
         <h2 class="text-xl font-bold">{{title}}</h2>
         <p>{{description}}</p>
         <div class="mt-4">

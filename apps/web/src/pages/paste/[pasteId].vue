@@ -1,7 +1,7 @@
 <template>
     <div>
         <div v-if="paste">
-            <PasteEditor v-if="pastePostingState == 0" @submit="rePaste" :paste="paste" :editable="editMode" submitText="Re-Paste !" />
+            <PasteEditor v-if="pastePostingState == 0" @submit="rePaste" :paste="paste" :editable="editMode" :loggedIn="loggedIn" submitText="Re-Paste !" />
             <div v-else-if="pastePostingState == 1" class="flex flex-row justify-center items-center mt-12">
                 <object width="300" height="300" type="image/svg+xml" :data="svg1">
                     <img ref="img0" src="@/assets/animated/logo-paste-loading.svg" />
@@ -54,20 +54,11 @@
         const route = useRoute();
         const pasteId = route.params.pasteId;
     
-        const cookieKey = useRequestHeaders(["cookie"]).cookie;
-        const cookies = {};
-
-        if (cookieKey) {
-            cookieKey.split(";").forEach(frag => {
-                const a = frag.split("=");
-                cookies[a[0].trim()] = a[1];
-            });
-        }
+        // set in app.vue, in the browser the cookie is sent automatically
+        const authKey = import.meta.server ? useRequestEvent().context.authKey : undefined;
 
         const res = await $fetch(`${useRuntimeConfig().public.webAddress}/api/paste/${pasteId}`, {
-            headers: {
-                authorization: "ApiKey " + cookies["quickpaste_auth"]
-            }
+            headers: authKey ? { authorization: "ApiKey " + authKey } : {}
         });
 
         return res;
@@ -75,15 +66,14 @@
         server: true
     });
 
-    if (paste.value && process.server) {   
-        useHead({
-            title: "Quickpaste | " + paste.value.title.substring(0, 25)
-        })
-    }
+    useHead({
+        title: () => paste.value ? "Quickpaste | " + paste.value.title.substring(0, 25) : "Quickpaste"
+    });
 
     let {data: err} = await useAsyncData("error", () => !paste.value && error.value ? error.value.statusCode : 200, { server: true });
 
     let editMode = ref(false);
+    const loggedIn = computed(() => userStore.user() != undefined);
     const route = useRoute();
     let password = ref("");
     
@@ -91,9 +81,11 @@
         if (userStore.user() == undefined) return;
         if (paste.value == undefined) return;
         if (paste.value.owner.id != userStore.id()) return;
-        const route = useRoute();
         if (route.query["edit"]) editMode.value = true;
     }
+
+    // the account can load after the page
+    watch(loggedIn, checkEditMode);
 
     async function reloadPaste() {
         if (password.value.length === 0) {
@@ -108,7 +100,7 @@
         const res = await fetch(`/api/paste/${route.params["pasteId"]}`, {
             method: "GET",
             headers: {
-                "Paste-Authorization": password.value
+                "Paste-Authorization": encodeHeader(password.value)
             },
             credentials: "include",
         });
@@ -120,7 +112,6 @@
                 paste.value["password"] = password.value;
             }
             checkEditMode();
-            document.title = "Quickpaste | " + paste.value.title.substring(0, 25);
         } else {
              switch (res.status) {
                  case 401:
@@ -148,7 +139,7 @@
         };
 
         if (password.value.length != 0) {
-            headers["Paste-Authorization"] = password.value;
+            headers["Paste-Authorization"] = encodeHeader(password.value);
         }
 
 
@@ -197,12 +188,6 @@
                     level: 1
                 });
             }
-        }
-    }
-
-    if (process.client) {
-        if (paste.value) {
-            document.title = "Quickpaste | " + paste.value.title.substring(0, 25);
         }
     }
 

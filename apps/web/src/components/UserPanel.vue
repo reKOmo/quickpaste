@@ -3,7 +3,7 @@
         <div class="border-b border-black mb-4">
             <ClientOnly>
                 <h2 class="text-4xl">{{ userStore.username() }}</h2>
-                <p>Joined: {{ userStore.userData.joined }}</p>
+                <p v-if="userStore.userData">Joined: {{ userStore.userData.joined }}</p>
             </ClientOnly>
         </div>
         <ul class="flex flex-row gap-x-2 md:flex-col">

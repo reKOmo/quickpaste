@@ -18,7 +18,7 @@ Technologies used:
 
 - <img src="https://img.shields.io/badge/JavaScript-282C34?logo=javascript&logoColor=F7DF1E" alt="JavaScript logo" title="JavaScript" height="25" /> <img src="https://img.shields.io/badge/TypeScript-282C34?logo=typescript&logoColor=3178C6" alt="TypeScript logo" title="TypeScript" height="25" />
 - <img src="https://img.shields.io/badge/Express-282C34?logo=express&logoColor=FFFFFF" alt="Express.js logo" title="Express.js" height="25" />
-- <img src="https://img.shields.io/badge/Nuxt 3-282C34?logo=nuxtdotjs&logoColor=00DC82" alt="Nuxt.js logo" title="Nuxt.js" height="25" /> <img src="https://img.shields.io/badge/Vue 3-282C34?logo=vuedotjs&logoColor=00DC82" alt="Vue.js logo" title="Vue.js" height="25" /> <img src="https://img.shields.io/badge/Windicss-282C34" alt="Windicss logo" title="Windicss" height="25" /> <img src="https://img.shields.io/badge/Pinia-282C34" alt="Pinia logo" title="Pinia" height="25" />
+- <img src="https://img.shields.io/badge/Nuxt 4-282C34?logo=nuxtdotjs&logoColor=00DC82" alt="Nuxt.js logo" title="Nuxt.js" height="25" /> <img src="https://img.shields.io/badge/Vue 3-282C34?logo=vuedotjs&logoColor=00DC82" alt="Vue.js logo" title="Vue.js" height="25" /> <img src="https://img.shields.io/badge/UnoCSS-282C34?logo=unocss&logoColor=FFFFFF" alt="UnoCSS logo" title="UnoCSS" height="25" /> <img src="https://img.shields.io/badge/Pinia-282C34" alt="Pinia logo" title="Pinia" height="25" />
 - <img src="https://img.shields.io/badge/PostgreSQL-282C34?logo=postgresql&logoColor=4169E1" alt="PostgreSQL logo" title="PostgreSQL" height="25" /> <img src="https://img.shields.io/badge/S3-282C34?logo=amazons3&logoColor=569A31" alt="S3 logo" title="S3" height="25" />
 - <img src="https://img.shields.io/badge/Docker-282C34?logo=docker&logoColor=2496ED" alt="Docker logo" title="Docker" height="25" />
 - <img src="https://img.shields.io/badge/Github Actions-282C34?logo=githubactions&logoColor=2088FF" alt="Docker logo" title="Docker" height="25" />
@@ -113,6 +113,37 @@ To start the Nuxt web server.
 *Nuxt has to be run separatly on local machine due to issues with hot realoading when contenarized during development*
 
 
-## Pre-build for release
+# Deployment
 
-Due to low RAM in used hosts and github runners application requires pre-building all services on local machine before pushing to release branch. Build must be made on Linux, preferably Ubuntu.
+The server is too weak to build the application, so nothing is built there and build output isn't kept in the repository:
+
+1. Merging a pull request from `main` to `release` starts the Deploy workflow.
+2. A GitHub runner runs the tests, builds Docker images and pushes them to the GitHub registry (`ghcr.io`), tagged with the commit SHA.
+3. The self-hosted runner on the server downloads the images, starts them and removes the old ones.
+
+The images are built for x86-64. The server needs only Docker with Compose and the runner.
+
+**To go back to an older version** run the Deploy workflow manually with the full SHA of a commit that was deployed before. 
+The Restart workflow restarts the version that is currently deployed, with current secrets.
+
+`make prod-build` builds the same images locally.
+
+# Tests
+
+Tests don't need Docker or any env files. They start their own Postgres and a fake S3 server.
+
+```
+pnpm install --shamefully-hoist
+pnpm test                     # api, auth and web components
+pnpm --filter api test        # only one app
+```
+
+End-to-end tests build the whole app, run it on port 8190 with a fake GitHub login and click through it in a browser.
+
+```
+pnpm --filter e2e exec playwright install chromium   # once, and after updating Playwright
+pnpm test:e2e
+pnpm test:e2e account.spec.ts                        # only one file
+```
+
+Logs of the services are in `packages/e2e/node_modules/.cache/logs`.

@@ -4,7 +4,7 @@ import { DefaultResponses, ServerResponse } from "../utils/ServerResponse";
 import * as db from "../services/db.service";
 import { UserData } from "interfaces";
 import { DbPaste } from "../models/DbPaste.interface";
-import { deleteFile } from "../services/s3.service";
+import { deleteFiles } from "../services/s3.service";
 import Joi from "joi";
 
 const getPasteParams = Joi.object({
@@ -16,8 +16,6 @@ const getPasteParams = Joi.object({
 
 async function getUserInfo(req: FullRequest, res: Response) {
     const userId = req.additional.user;
-
-    console.log(req.additional);
 
     try {
         const dbData = await db.query("SELECT * FROM users WHERE users.id = $1", [userId]);
@@ -92,14 +90,11 @@ async function deleteAccount(req: FullRequest, res: Response) {
     await client.query("BEGIN;");
 
     try {
-        await client.query("DELETE FROM users WHERE users.id = $1;", [userId]);
+        // has to be before deleting the user, as that also deletes their pastes
         const dbRes = await client.query("DELETE FROM pastes WHERE pastes.owner_id = $1 RETURNING pastes.uuid;", [userId]);
+        await client.query("DELETE FROM users WHERE users.id = $1;", [userId]);
 
-        const deletedPastes = dbRes.rows;
-
-        for (let i = 0; i < deletedPastes.length; i++) {
-            await deleteFile(deletedPastes[i].uuid);
-        }
+        await deleteFiles(dbRes.rows.map(p => p.uuid));
 
         await client.query("COMMIT;");
         res.send(ServerResponse(true, "Account deleted"));

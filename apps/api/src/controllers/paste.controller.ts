@@ -7,9 +7,9 @@ import { DefaultResponses, ServerResponse } from "../utils/ServerResponse";
 import { FullRequest } from "../models/FullRequest.interface";
 import { Constants } from "../config/constants";
 import bcrypt from "bcrypt";
-import { AES, enc } from "crypto-js";
 import { GetObjectCommandOutput } from "@aws-sdk/client-s3";
 import { streamToString } from "../utils/StreamToString";
+import { decryptPaste, encryptPaste } from "../utils/PasteCrypto";
 
 
 async function savePasteToS3(paste: PasteUpload, uuid: string) {
@@ -21,7 +21,7 @@ async function savePasteToS3(paste: PasteUpload, uuid: string) {
     let pasteString = JSON.stringify(saveReadyPaste);
 
     if (paste["unhashedPassword"] !== undefined) {
-        pasteString = AES.encrypt(pasteString, paste["unhashedPassword"]).toString();
+        pasteString = encryptPaste(pasteString, paste["unhashedPassword"]);
     }
 
     await uploadFile(uuid, pasteString);
@@ -55,9 +55,7 @@ async function uploadPaste(req: FullRequest, res: Response) {
                     //Duplicate uuid
                     uuid = generateUUID(Constants.PASTE_UUID_LENGTH);
                 } else {
-                    client.release();
-                    console.error(err);
-                    throw Error(err);
+                    throw err;
                 }
             }
         }
@@ -84,7 +82,7 @@ async function getPaste(req: FullRequest, res: Response) {
     let s3Ret: GetObjectCommandOutput;
     try {
         s3Ret = await retriveFile(req.additional.pasteUUID);
-    } catch (err) {
+    } catch {
         res.status(500).send(ServerResponse(false, DefaultResponses.SERVER_ERROR));
         return;
     }
@@ -93,8 +91,7 @@ async function getPaste(req: FullRequest, res: Response) {
     let body = await streamToString(s3Ret.Body as NodeJS.ReadableStream);
 
     if (req.additional.pasteData.password) {
-        const bytes = AES.decrypt(body, req.additional.password);
-        body = bytes.toString(enc.Utf8);
+        body = decryptPaste(body, req.additional.password);
     }
 
     const s3Data: { title: string, fragments: PasteFragment[] } = JSON.parse(body);
@@ -147,6 +144,8 @@ async function editPaste(req: FullRequest, res: Response) {
         console.error(err);
         res.status(500).send(ServerResponse(false, DefaultResponses.SERVER_ERROR));
     }
+
+    client.release();
 }
 
 async function deletePaste(req: FullRequest, res: Response) {

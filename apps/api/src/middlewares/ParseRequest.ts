@@ -3,13 +3,14 @@ import { FullRequest } from "../models/FullRequest.interface";
 import Joi from "joi";
 import { Constants } from "../config/constants";
 import { DefaultResponses, ServerResponse } from "../utils/ServerResponse";
+import { decodeHeader } from "../utils/DecodeHeader";
 
 const pasteIdSchema = Joi.string().length(Constants.PASTE_UUID_LENGTH).pattern(new RegExp('([A-Z]|[a-z]|[0-9])*'));
 
 
 function parseRequest(req: FullRequest, res: Response, next: () => void) {
     const userId = req.headers["x-user"];
-    const apiKey = req.headers["authorization"]?.split(" ")[1] || req.cookies["quickpaste_auth"];
+    const apiKey = req.headers["authorization"]?.split(" ")[1] || req.cookies?.["quickpaste_auth"];
 
     //internal
     if (userId) {
@@ -31,11 +32,12 @@ function parseRequest(req: FullRequest, res: Response, next: () => void) {
             return;
         }
 
-        req.additional["pasteUUID"] = pasteId;
+        req.additional["pasteUUID"] = pasteTest.value;
     }
 
     if (req.headers["paste-authorization"]) {
-        req.additional["password"] = Array.isArray(req.headers["paste-authorization"]) ? req.headers["paste-authorization"][0] : req.headers["paste-authorization"];
+        const header = req.headers["paste-authorization"];
+        req.additional["password"] = decodeHeader(Array.isArray(header) ? header[0] : header);
     }
 
 
