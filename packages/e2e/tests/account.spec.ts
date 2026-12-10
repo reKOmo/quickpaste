@@ -105,6 +105,56 @@ test.describe("own pastes", () => {
         await expect(page.getByRole("heading", { name: "No paste here" })).toBeVisible();
     });
 
+    test("keep the popup open until they are removed", async ({ page }) => {
+        await login(page);
+        await createPaste(page, { title: "Slow to remove" });
+        await page.goto("/user");
+        const paste = page.getByRole("heading", { name: "Slow to remove" });
+        const popup = page.getByRole("heading", { name: "Delete paste?" });
+        let respond = () => {};
+        let fail = true;
+        await page.route("**/api/paste/*", async (route) => {
+            await new Promise<void>(resolve => respond = resolve);
+            await (fail ? route.fulfill({ status: 500 }) : route.continue());
+        });
+        const confirmRemoval = async () => {
+            await page.getByRole("button", { name: "Remove" }).click();
+            const request = page.waitForRequest("**/api/paste/*");
+            await page.getByRole("button", { name: "Yes" }).click();
+            await request;
+            await expect(page.getByRole("button", { name: "Yes" })).toBeDisabled();
+            await expect(page.getByRole("button", { name: "No" })).toBeDisabled();
+            await expect(popup).toBeVisible();
+            respond();
+            await expect(popup).toBeHidden();
+        };
+
+        await confirmRemoval();
+        await expect(page.getByText("Failed to delete the paste")).toBeVisible();
+        await expect(paste).toBeVisible();
+
+        fail = false;
+        await confirmRemoval();
+        await expect(paste).toBeHidden();
+    });
+
+    test("show a loader until they load", async ({ page }) => {
+        await login(page);
+        let loadPastes = () => {};
+        const loading = new Promise<void>(resolve => loadPastes = resolve);
+        await page.route("**/api/user/pastes", async (route) => {
+            await loading;
+            await route.continue();
+        });
+        await page.goto("/user");
+
+        await expect(page.getByText("Loading pastes...")).toBeVisible();
+        await expect(page.getByText("You can create some pastes here")).toBeHidden();
+        loadPastes();
+        await expect(page.getByText("You can create some pastes here")).toBeVisible();
+        await expect(page.getByText("Loading pastes...")).toBeHidden();
+    });
+
     test("load more while scrolling", async ({ page }) => {
         const username = await login(page);
         await createPastesWithApi(page, Array.from({ length: 25 }, (_, i) => `Paste number ${i}`));
