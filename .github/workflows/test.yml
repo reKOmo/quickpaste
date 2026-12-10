@@ -28,8 +28,8 @@ jobs:
       run: pnpm install --frozen-lockfile --shamefully-hoist
     - name: Run tests
       run: pnpm test
-    - name: Install browser
-      run: pnpm --filter e2e exec playwright install --with-deps chromium
+    - name: Install browsers
+      run: pnpm --filter e2e exec playwright install --with-deps chromium firefox
     - name: Run end-to-end tests
       run: pnpm test:e2e
     - name: Build images

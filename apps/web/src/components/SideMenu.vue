@@ -27,7 +27,7 @@
                 <div class="w-full flex items-center">
                     <label class="w-1/3">Password</label>
                     <input v-model="password" type="password"
-                        class="p-px text-center text-white rounded border-none focus:outline-none text-lg text-bold bg-darkgray flex-1">
+                        class="py-px px-2 text-white rounded border-none focus:outline-none text-lg text-bold bg-darkgray flex-1">
                 </div>
             </div>
         </div>

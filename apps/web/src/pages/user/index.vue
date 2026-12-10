@@ -3,7 +3,8 @@
         <UserPanel />
         <div class="md:w-4/5">
             <h1 class="text-5xl mb-6 text-orange text-shadow-sm border-b border-blue pb-4">Pastes</h1>
-            <div ref="pasteContainer" v-if="pastes.length > 0" class="max-h-prose overflow-y-auto" @scroll="loadMorePastes">
+            <PasteLoader v-if="loading" text="Loading pastes..." />
+            <div ref="pasteContainer" v-else-if="pastes.length > 0" class="max-h-prose overflow-y-auto" @scroll="loadMorePastes">
                 <div v-for="paste in pastes" :key="paste.uuid"
                     class="flex flex-col md:flex-row justify-between content-cetner mr-2 p-2 px-8 mb-4 rounded bg-blue">
                     <a :href="`/paste/${paste.uuid}`">
@@ -41,6 +42,8 @@ const userStore = useUserStore()
 const notificationStore = useNotificationStore();
 let pastes = ref([]);
 let nextPageId = ref(undefined);
+// only the first load, the list stays visible when it is refreshed
+let loading = ref(true);
 let loadingMore = ref(false);
 let pasteContainer = ref(null);
 let update = ref(0);
@@ -49,21 +52,31 @@ definePageMeta({
     middleware: ['auth']
 });
 
-const deletePaste = async (uuid) => {
-    const res = await notificationStore.addNotification({
-        type: NotificationTypes.CONFIRM,
-        title: "Delete paste?",
-        description: "This action can not be reversed!"
-    });
-    if (res) {
-        const r = await $fetch(`/api/paste/${uuid}`, {
-            method: "DELETE",
-            credentials: "include"
-        });
+const deletePaste = (uuid) => notificationStore.addNotification({
+    type: NotificationTypes.CONFIRM,
+    title: "Delete paste?",
+    description: "This action can not be reversed!",
+    action: async () => {
+        try {
+            await $fetch(`/api/paste/${uuid}`, {
+                method: "DELETE",
+                credentials: "include"
+            });
+        } catch {
+            notificationStore.addNotification({
+                type: NotificationTypes.NOTIFICATION,
+                title: "Failed to delete the paste",
+                description: "Please try again.",
+                level: 1
+            });
+            return;
+        }
 
-        await refreshPastes();
+        // gone before the popup closes, the rest of the list can load later
+        pastes.value = pastes.value.filter(paste => paste.uuid !== uuid);
+        refreshPastes();
     }
-}
+});
 
 const refreshPastes = async () => {
     const res = await $fetch(`/api/user/pastes`, {
@@ -109,7 +122,11 @@ useHead({
     title: () => userStore.username() ? `Quickpaste | ${userStore.username()}` : "Quickpaste"
 });
 
-onMounted(() => {
-    if (pastes.value.length === 0) refreshPastes();
+onMounted(async () => {
+    try {
+        await refreshPastes();
+    } finally {
+        loading.value = false;
+    }
 });
 </script>

@@ -11,6 +11,8 @@ export interface INotification {
     title: string,
     description?: string
     level?: number
+    // runs after the user confirms, the question stays open until it ends
+    action?: () => Promise<void>
 }
 
 export class Notification implements INotification {
@@ -23,6 +25,7 @@ export class Notification implements INotification {
     description!: string;
     id: number | undefined;
     level = 0;
+    action?: () => Promise<void>;
 
     done(a: unknown) {
         this.resolve(a);

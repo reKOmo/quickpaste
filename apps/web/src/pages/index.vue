@@ -4,14 +4,7 @@
       <PasteEditor @submit="createPaste" :paste="clientSidePaste" :loggedIn="loggedIn"/>
     </div>
     <div v-else>
-      <div v-if="!createdPaste" class="flex flex-row justify-center items-center mt-12">
-        <object width="300" height="300" type="image/svg+xml" :data="svg1">
-          <img ref="img0" src="@/assets/animated/logo-paste-loading.svg" />
-        </object>
-        <div class="bg-gradient-to-tr from-green to-orange rounded p-6 h-min hidden md:block">
-          <h2 class="text-2xl font-bold">Creating paste...</h2>
-        </div>
-      </div>
+      <PasteLoader v-if="!createdPaste" text="Creating paste..." />
       <div v-else>
         <div v-if="requestCode == 200" class="flex flex-row justify-center items-center mt-12">
           <object class="w-100px sm:w-150px md:w-300px" type="image/svg+xml" :data="svg2">
@@ -40,7 +33,6 @@
 <script setup>
   import { useUserStore } from '@/store/user';
   import { useNotificationStore, NotificationTypes } from '../store/notification';
-  import svg1 from "@/assets/animated/logo-paste-loading.svg";
   import svg2 from "@/assets/animated/logo-paste-created.svg";
 
   const userStore = useUserStore();

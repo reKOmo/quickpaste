@@ -2,14 +2,7 @@
     <div>
         <div v-if="paste">
             <PasteEditor v-if="pastePostingState == 0" @submit="rePaste" :paste="paste" :editable="editMode" :loggedIn="loggedIn" submitText="Re-Paste !" />
-            <div v-else-if="pastePostingState == 1" class="flex flex-row justify-center items-center mt-12">
-                <object width="300" height="300" type="image/svg+xml" :data="svg1">
-                    <img ref="img0" src="@/assets/animated/logo-paste-loading.svg" />
-                </object>
-                <div class="bg-gradient-to-tr from-green to-orange rounded p-6 h-min hidden md:block">
-                    <h2 class="text-2xl font-bold">Creating paste</h2>
-                </div>
-            </div>
+            <PasteLoader v-else-if="pastePostingState == 1" text="Creating paste..." />
             <div v-else class="flex flex-row justify-center items-center mt-12">
                 <object class="w-100px sm:w-150px md:w-300px" type="image/svg+xml" :data="svg2">
                         <img ref="img1" src="@/assets/animated/logo-paste-created.svg" />
@@ -26,7 +19,7 @@
             <div v-if="err == 401" class="flex flex-col items-center space-y-4">
                 <h2 class="text-xl text-gray-300">Enter password to view the paste</h2>
                 <div class="flex flex-col md:flex-row space-y-2 md:space-y-0">
-                    <input @keyup.enter="reloadPaste" v-model="password" type="password" autocomplete="off" class="p-2 w-full md:w-auto text-center text-white rounded border-none focus:outline-none text-lg text-bold bg-darkgray mr-4"/>
+                    <input @keyup.enter="reloadPaste" v-model="password" type="password" autocomplete="off" class="p-2 w-full md:w-auto text-white rounded border-none focus:outline-none text-lg text-bold bg-darkgray mr-4"/>
                     <button @click="reloadPaste" class="bg-gradient-to-tr from-green to-orange rounded p-2 text-center hover:shadow-lg">Enter</button>
                 </div>
             </div>
@@ -45,7 +38,6 @@
     import { useHead } from "#app";
     import { useUserStore } from "@/store/user";
     import { useNotificationStore, NotificationTypes } from "@/store/notification";
-    import svg1 from '@/assets/animated/logo-paste-loading.svg';
     import svg2 from '@/assets/animated/logo-paste-created.svg';
     const userStore = useUserStore();
     const notificationStore = useNotificationStore();
