@@ -107,7 +107,7 @@ const updateTitle = (username) => {
     document.title = `Quickpaste | ${username}`;
 }
 
-if (process.client) {
+if (import.meta.client) {
     let username = userStore.username();
     if (username == "") {
         setTimeout(() => {

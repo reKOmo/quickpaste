@@ -1,4 +1,4 @@
-FROM node:22.14-alpine3.20 AS base
+FROM node:24.22-alpine3.24 AS base
 
 RUN npm i -g yalc
 RUN npm i -g workspace-to-yalc

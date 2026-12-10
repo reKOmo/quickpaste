@@ -1,10 +1,10 @@
-FROM node:22.14-alpine3.20 AS base
+FROM node:24.22-alpine3.24 AS base
 
 RUN npm i -g yalc
 RUN npm i -g workspace-to-yalc
 
 COPY ./tsconfig.json ./tsconfig.json
-COPY ./windi.config.ts ./windi.config.ts
+COPY ./uno.config.ts ./uno.config.ts
 COPY ./nuxt.config.ts ./nuxt.config.ts
 COPY ./package.json ./package.json
 

@@ -31,7 +31,7 @@ jobs:
     runs-on: [self-hosted, linux]
     strategy:
       matrix:
-        node-version: [22.14.0]
+        node-version: [24.22.3]
     
     env:
       CI: true

@@ -75,7 +75,7 @@
         server: true
     });
 
-    if (paste.value && process.server) {   
+    if (paste.value && import.meta.server) {   
         useHead({
             title: "Quickpaste | " + paste.value.title.substring(0, 25)
         })
@@ -200,7 +200,7 @@
         }
     }
 
-    if (process.client) {
+    if (import.meta.client) {
         if (paste.value) {
             document.title = "Quickpaste | " + paste.value.title.substring(0, 25);
         }

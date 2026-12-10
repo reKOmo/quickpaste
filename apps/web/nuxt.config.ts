@@ -41,13 +41,13 @@ export default defineNuxtConfig({
     serverDir: "server/",
 
     modules: [
-        "nuxt-windicss",
-        "./src/modules/ContentLoader",
+        "@unocss/nuxt",
         // '@nuxtjs/composition-api/module',
         '@pinia/nuxt'
     ],
 
     css: [
+        '@unocss/reset/tailwind.css',
         '@/assets/main.scss',
         '@fortawesome/fontawesome-svg-core/styles.css'
     ],

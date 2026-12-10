@@ -50,7 +50,7 @@
         setTimeout(notificationStore.shiftNotification, 2500);
     }
 
-    if (process.client) {
+    if (import.meta.client) {
         notificationStore.$subscribe((mutation, state) => {
             showAlerts();
             showNotifications();

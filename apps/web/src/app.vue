@@ -14,7 +14,7 @@
 
 <script setup>
 //set session cookie
-if (process.server) {
+if (import.meta.server) {
     const key = useCookie("quickpaste_auth", {
         httpOnly: true
     });
