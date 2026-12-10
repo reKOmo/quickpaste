@@ -8,11 +8,9 @@
     "test": "vitest run",
     "lint": "eslint ./src ./test --fix",
     "build": "tsc",
-    "pre-build": "tsc",
     "start": "node .",
     "dev": "yalc update --store-folder /yalc && nodemon src/index.ts -L",
-    "generate-yalc": "workspace-to-yalc",
-    "install-yalcked-packages": "workspace-to-yalc --lockfile-only --file && yalc update --store-folder ../../.yalc-store"
+    "generate-yalc": "workspace-to-yalc"
   },
   "author": "",
   "license": "ISC",
@@ -34,5 +32,8 @@
     "ts-node": "^10.9.2",
     "tsconfig": "workspace:*",
     "typescript": "^6.0.3"
-  }
+  },
+  "files": [
+    "build"
+  ]
 }

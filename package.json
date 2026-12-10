@@ -9,12 +9,10 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev --parallel",
-    "pre-build": "turbo run pre-build --parallel",
     "docker-dev": "",
     "docker-prod": "",
     "lint": "turbo run lint",
     "local-publish": "turbo run local-publish",
-    "install-yalcked-packages": "turbo run install-yalcked-packages",
     "generate-yalc": "turbo run generate-yalc",
     "test": "turbo run test",
     "test:e2e": "pnpm --filter e2e test:e2e"

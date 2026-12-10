@@ -113,9 +113,20 @@ To start the Nuxt web server.
 *Nuxt has to be run separatly on local machine due to issues with hot realoading when contenarized during development*
 
 
-## Pre-build for release
+# Deployment
 
-Due to low RAM in used hosts and github runners application requires pre-building all services on local machine before pushing to release branch. Build must be made on Linux, preferably Ubuntu.
+The server is too weak to build the application, so nothing is built there and build output isn't kept in the repository:
+
+1. Merging a pull request from `main` to `release` starts the Deploy workflow.
+2. A GitHub runner runs the tests, builds Docker images and pushes them to the GitHub registry (`ghcr.io`), tagged with the commit SHA.
+3. The self-hosted runner on the server downloads the images, starts them and removes the old ones.
+
+The images are built for x86-64. The server needs only Docker with Compose and the runner.
+
+**To go back to an older version** run the Deploy workflow manually with the full SHA of a commit that was deployed before. 
+The Restart workflow restarts the version that is currently deployed, with current secrets.
+
+`make prod-build` builds the same images locally.
 
 # Tests
 

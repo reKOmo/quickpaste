@@ -14,11 +14,13 @@ playwright-report
 .nuxt
 .nitro
 .cache
-!.output/*
-!**/.output/server/node_modules
-# nitro keeps duplicate package versions here, needed at runtime
-!**/.output/server/node_modules/.nitro
-!**/.output/server/node_modules/**/node_modules
+.output
+
+# build output
+/apps/*/build
+/apps/*/.deploy
+/packages/*/dist
+*.tsbuildinfo
 
 # misc
 .DS_Store

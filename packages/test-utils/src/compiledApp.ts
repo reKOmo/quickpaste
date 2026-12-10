@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 
-// Compiles the app like `pnpm build` does, but without touching the committed build. Returns path to the output
+// Compiles the app like `pnpm build` does, but without touching its build directory. Returns path to the output
 export async function compileApp(appDirectory: string, name: string): Promise<string> {
     // inside node_modules, so it is git ignored and dependencies still resolve
     const outDir = join(appDirectory, "node_modules", ".cache", name);
@@ -14,7 +14,7 @@ export async function compileApp(appDirectory: string, name: string): Promise<st
     try {
         await run(process.execPath, [
             join(appDirectory, "node_modules", "typescript", "bin", "tsc"),
-            "--outDir", outDir,
+            "--outDir", outDir, "--tsBuildInfoFile", "null",
             "--composite", "false", "--incremental", "false", "--declaration", "false", "--declarationMap", "false"
         ], { cwd: appDirectory });
     } catch (err) {

@@ -1,11 +1,19 @@
 version: "3.9" # optional since v1.27.0
+
+# connects the images with the repository and lets old ones be found when cleaning up
+x-labels: &labels
+  org.opencontainers.image.source: https://github.com/reKOmo/quickpaste
+
+# Images are built by GitHub Actions, the server only downloads them. IMAGE_TAG is the commit they were built from
 services:
   api:
+    image: ghcr.io/rekomo/quickpaste-api:${IMAGE_TAG:-local}
     build:
       context: ./apps/api
       target: production
       dockerfile: Dockerfile
-    command: npm run start
+      labels: *labels
+    init: true
     environment:
       - POSTGRES_USER=${POSTGRES_USER}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
@@ -19,11 +27,13 @@ services:
       - AWS_ENDPOINT=${S3_ENDPOINT}
       - NODE_ENV=production
   auth:
+    image: ghcr.io/rekomo/quickpaste-auth:${IMAGE_TAG:-local}
     build:
       context: ./apps/auth
       dockerfile: Dockerfile
       target: production
-    command: npm run start
+      labels: *labels
+    init: true
     environment:
       - POSTGRES_USER=${POSTGRES_USER}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
@@ -33,13 +43,13 @@ services:
       - PG_DB_NAME=quickpaste
       - NODE_ENV=production
   web:
+    image: ghcr.io/rekomo/quickpaste-web:${IMAGE_TAG:-local}
     build:
       context: ./apps/web
       dockerfile: Dockerfile
       target: production
-    command: npm run start
-    volumes:
-      - ./.yalc-store:/yalc:rw
+      labels: *labels
+    init: true
     environment:
       - NUXT_HOST=0
       - NUXT_PORT=3000
@@ -52,12 +62,14 @@ services:
       - NUXT_PUBLIC_GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID}
       - NUXT_GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET}
       - NUXT_API_PATH=/api
-      - NODE_ENV="production"
+      - NODE_ENV=production
   gateway:
+    image: ghcr.io/rekomo/quickpaste-gateway:${IMAGE_TAG:-local}
     build:
       context: ./apps/gateway
       dockerfile: Dockerfile
       target: production
+      labels: *labels
     volumes:
       - /var/letsencrypt/certs:/etc/letsencrypt/
       - /var/letsencrypt/challange:/usr/share/certbot:rw
@@ -66,18 +78,22 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    # nginx doesn't start when it can't find one of them
     depends_on:
       - api
       - auth
+      - web
     networks:
       default:
         aliases:
           - gateway
           - ${WEB_DOMAIN_NAME}
   maintainer:
+    image: ghcr.io/rekomo/quickpaste-maintainer:${IMAGE_TAG:-local}
     build:
       context: ./apps/maintainer
       dockerfile: Dockerfile
+      labels: *labels
     depends_on:
       - api
       - gateway

@@ -3,26 +3,12 @@
   "tasks": {
     "local-publish": {},
     "generate-yalc": {},
-    "pre-build": {
-      "dependsOn": [
-        "^local-publish"
-      ]
-    },
-    "install-yalcked-packages": {
-      "dependsOn": [
-        "^local-publish"
-      ],
-      "outputs": [
-        ".yalc/**",
-        "yalc.lock"
-      ]
-    },
     "build": {
       "dependsOn": [
-        "^local-publish",
         "^build"
       ],
       "outputs": [
+        "build/**",
         "dist/**",
         ".output/**"
       ]
@@ -31,6 +17,9 @@
       "outputs": []
     },
     "test": {
+      "dependsOn": [
+        "^build"
+      ],
       "cache": false
     },
     "dev": {

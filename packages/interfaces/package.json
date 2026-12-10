@@ -6,7 +6,7 @@
   "scripts": {
     "local-publish": "yalc publish --private --store-folder ../../.yalc-store"
   },
-  "dependencies": {
+  "devDependencies": {
     "eslint-config-custom": "workspace:*",
     "typescript": "^6.0.3"
   }

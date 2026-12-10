@@ -7,13 +7,22 @@ dev-build-no-cache:
 	npm run local-publish
 	sudo docker compose -f docker-compose.yaml --env-file dev.env build --no-cache
 
-# Used by github actions to start the service
-prod-up:
-	docker compose -f docker-compose.production.yaml up -d
-prod-prepare-build:
-	docker compose -f docker-compose.production.yaml kill
+PROD = docker compose -f docker-compose.production.yaml
+
+# Used by github actions. Build and push run on a GitHub runner, the rest on the server
 prod-build:
-	npm run install-yalcked-packages
-	docker compose -f docker-compose.production.yaml build auth gateway maintainer
-	docker compose -f docker-compose.production.yaml build api
-	docker compose -f docker-compose.production.yaml build web
+	pnpm run build
+	rm -rf apps/api/.deploy apps/auth/.deploy
+	pnpm --filter api deploy --prod apps/api/.deploy
+	pnpm --filter auth deploy --prod apps/auth/.deploy
+	$(PROD) build
+prod-push:
+	$(PROD) push
+prod-pull:
+	$(PROD) pull
+prod-up:
+	$(PROD) up -d --no-build --remove-orphans
+prod-restart:
+	$(PROD) up -d --no-build --force-recreate
+prod-clean:
+	docker image prune -af --filter "label=org.opencontainers.image.source=https://github.com/reKOmo/quickpaste"

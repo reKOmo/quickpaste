@@ -3,6 +3,8 @@
     "compilerOptions": {
         "rootDir": "src",
         "outDir": "build",
+        // kept with the output, otherwise tsc emits nothing after the output is removed
+        "tsBuildInfoFile": "build/tsconfig.tsbuildinfo",
         "strict": false,
         "target": "ES6",
         "types": ["node"]

@@ -16,7 +16,7 @@ jobs:
   test:
     # never use the self-hosted runner here, anyone can open a pull request in a public repository
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
     - uses: actions/checkout@v7
     - uses: pnpm/action-setup@v6
@@ -32,6 +32,13 @@ jobs:
       run: pnpm --filter e2e exec playwright install --with-deps chromium
     - name: Run end-to-end tests
       run: pnpm test:e2e
+    - name: Build images
+      run: make prod-build
+      env:
+        # compose needs some value to read the file
+        WEB_DOMAIN_NAME: localhost
+    - name: Check images
+      run: scripts/check-images.sh
     - name: Upload end-to-end report
       if: failure()
       uses: actions/upload-artifact@v7

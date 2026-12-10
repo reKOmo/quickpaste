@@ -8,11 +8,9 @@
     "test": "vitest run",
     "lint": "eslint ./src ./test --fix",
     "build": "tsc",
-    "pre-build": "tsc",
     "start": "node .",
     "dev": "yalc update --store-folder /yalc && tsx watch src/index.ts",
-    "generate-yalc": "workspace-to-yalc",
-    "install-yalcked-packages": "workspace-to-yalc --lockfile-only --file && yalc update --store-folder ../../.yalc-store"
+    "generate-yalc": "workspace-to-yalc"
   },
   "author": "",
   "license": "ISC",
@@ -23,11 +21,9 @@
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "express": "^5.3.0",
-    "interfaces": "workspace:*",
     "joi": "^18.3.2",
     "pg": "^8.23.1",
-    "quickpaste-constants": "workspace:*",
-    "tsconfig": "workspace:*"
+    "quickpaste-constants": "workspace:*"
   },
   "devDependencies": {
     "@smithy/types": "^4.21.0",
@@ -39,7 +35,12 @@
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "eslint-config-custom": "workspace:*",
+    "interfaces": "workspace:*",
+    "tsconfig": "workspace:*",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
-  }
+  },
+  "files": [
+    "build"
+  ]
 }
