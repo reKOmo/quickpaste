@@ -55,9 +55,7 @@ async function uploadPaste(req: FullRequest, res: Response) {
                     //Duplicate uuid
                     uuid = generateUUID(Constants.PASTE_UUID_LENGTH);
                 } else {
-                    client.release();
-                    console.error(err);
-                    throw Error(err);
+                    throw err;
                 }
             }
         }
@@ -146,6 +144,8 @@ async function editPaste(req: FullRequest, res: Response) {
         console.error(err);
         res.status(500).send(ServerResponse(false, DefaultResponses.SERVER_ERROR));
     }
+
+    client.release();
 }
 
 async function deletePaste(req: FullRequest, res: Response) {

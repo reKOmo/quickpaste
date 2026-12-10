@@ -1,3 +1,11 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+
+# pnpm skips install scripts by default, the test database needs its one
+onlyBuiltDependencies:
+  - "@embedded-postgres/darwin-arm64"
+  - "@embedded-postgres/darwin-x64"
+  - "@embedded-postgres/linux-arm64"
+  - "@embedded-postgres/linux-x64"

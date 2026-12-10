@@ -14,6 +14,9 @@ import {
 
 import s3Config from "../config/s3.config";
 
+// S3 limit for a single request
+const MAX_DELETED_FILES = 1000;
+
 const s3Client = new S3Client({
     region: s3Config.region,
     credentials: {
@@ -60,15 +63,16 @@ async function deleteFile(name: string): Promise<DeleteObjectCommandOutput> {
     return response;
 }
 
-async function deleteFiles(names: string[]): Promise<DeleteObjectCommandOutput> {
-    const requestConfig = new DeleteObjectsCommand({
-        Bucket: s3Config.bucketName,
-        Delete: {
-            Objects: names.map(n => ({ Key: n }))
-        }
-    });
-    const response = await s3Client.send(requestConfig);
-    return response;
+async function deleteFiles(names: string[]): Promise<void> {
+    for (let i = 0; i < names.length; i += MAX_DELETED_FILES) {
+        const requestConfig = new DeleteObjectsCommand({
+            Bucket: s3Config.bucketName,
+            Delete: {
+                Objects: names.slice(i, i + MAX_DELETED_FILES).map(n => ({ Key: n }))
+            }
+        });
+        await s3Client.send(requestConfig);
+    }
 }
 
 export {

@@ -5,8 +5,8 @@
   "main": "./build/index.js",
   "private": true,
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "lint": "eslint ./src --fix",
+    "test": "vitest run",
+    "lint": "eslint ./src ./test --fix",
     "build": "tsc",
     "pre-build": "tsc",
     "start": "node .",

@@ -30,6 +30,9 @@
     "lint": {
       "outputs": []
     },
+    "test": {
+      "cache": false
+    },
     "dev": {
       "cache": false
     }

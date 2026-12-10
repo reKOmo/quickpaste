@@ -54,20 +54,11 @@
         const route = useRoute();
         const pasteId = route.params.pasteId;
     
-        const cookieKey = useRequestHeaders(["cookie"]).cookie;
-        const cookies = {};
-
-        if (cookieKey) {
-            cookieKey.split(";").forEach(frag => {
-                const a = frag.split("=");
-                cookies[a[0].trim()] = a[1];
-            });
-        }
+        // set in app.vue, in the browser the cookie is sent automatically
+        const authKey = import.meta.server ? useRequestEvent().context.authKey : undefined;
 
         const res = await $fetch(`${useRuntimeConfig().public.webAddress}/api/paste/${pasteId}`, {
-            headers: {
-                authorization: "ApiKey " + cookies["quickpaste_auth"]
-            }
+            headers: authKey ? { authorization: "ApiKey " + authKey } : {}
         });
 
         return res;
@@ -108,7 +99,7 @@
         const res = await fetch(`/api/paste/${route.params["pasteId"]}`, {
             method: "GET",
             headers: {
-                "Paste-Authorization": password.value
+                "Paste-Authorization": encodeHeader(password.value)
             },
             credentials: "include",
         });
@@ -148,7 +139,7 @@
         };
 
         if (password.value.length != 0) {
-            headers["Paste-Authorization"] = password.value;
+            headers["Paste-Authorization"] = encodeHeader(password.value);
         }
 
 

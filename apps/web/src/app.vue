@@ -25,5 +25,7 @@ if (import.meta.server) {
             key.value = data.result;
         }
     }
+    // pages can't read a new key from the request cookies. Don't use useState here, it would expose the key in HTML
+    useRequestEvent().context.authKey = key.value;
 }
 </script>

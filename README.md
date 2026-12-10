@@ -116,3 +116,13 @@ To start the Nuxt web server.
 ## Pre-build for release
 
 Due to low RAM in used hosts and github runners application requires pre-building all services on local machine before pushing to release branch. Build must be made on Linux, preferably Ubuntu.
+
+# Tests
+
+Backend tests don't need Docker or any env files. They start their own Postgres and a fake S3 server.
+
+```
+pnpm install --shamefully-hoist
+pnpm test                     # everything
+pnpm --filter api test        # only one app
+```

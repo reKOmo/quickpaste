@@ -19,12 +19,14 @@ export async function safeQuery(query: string, params: unknown[]): Promise<Query
 
     try {
         await client.query("BEGIN");
-        const res = client.query(query, params);
+        const res = await client.query(query, params);
         await client.query("COMMIT");
         return res;
     } catch (err) {
         await client.query("ROLLBACK");
         throw err;
+    } finally {
+        client.release();
     }
 }
 

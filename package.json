@@ -15,12 +15,14 @@
     "lint": "turbo run lint",
     "local-publish": "turbo run local-publish",
     "install-yalcked-packages": "turbo run install-yalcked-packages",
-    "generate-yalc": "turbo run generate-yalc"
+    "generate-yalc": "turbo run generate-yalc",
+    "test": "turbo run test"
   },
   "devDependencies": {
     "eslint": "^10.16.0",
     "eslint-config-custom": "workspace:*",
     "turbo": "latest",
+    "vitest": "^5.1.2",
     "yalc": "latest"
   },
   "engines": {
