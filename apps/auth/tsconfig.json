@@ -3,7 +3,9 @@
     "compilerOptions": {
         "rootDir": "src",
         "outDir": "build",
-        "strict": false
+        "strict": false,
+        "target": "ES6",
+        "types": ["node"]
     },
     "include": [
         "src",

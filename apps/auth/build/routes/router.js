@@ -37,15 +37,15 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.router = void 0;
-var cookie_parser_1 = __importDefault(require("cookie-parser"));
-var express_1 = require("express");
-var api_key = __importStar(require("../controllers/key_auth.controller"));
-var user = __importStar(require("../controllers/user.controller"));
-var router = (0, express_1.Router)();
+const cookie_parser_1 = __importDefault(require("cookie-parser"));
+const express_1 = require("express");
+const api_key = __importStar(require("../controllers/key_auth.controller"));
+const user = __importStar(require("../controllers/user.controller"));
+const router = (0, express_1.Router)();
 exports.router = router;
 router.all("/keys/auth", (0, cookie_parser_1.default)(), api_key.auth);
 router.all("/keys/generate", (0, cookie_parser_1.default)(), api_key.generate);
 router.post("/user/login", (0, express_1.json)(), user.login);
-router.all("/{*path}", function (_, res) {
+router.all("/{*path}", (_, res) => {
     res.status(404).send({ ok: false, result: "Invalid path" });
 });
