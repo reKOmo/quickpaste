@@ -5,7 +5,6 @@ RUN npm i -g workspace-to-yalc
 
 WORKDIR /home/app
 
-COPY ./.eslintrc.js ./.eslintrc.js
 COPY ./tsconfig.json ./tsconfig.json
 COPY ./package.json ./package.json
 

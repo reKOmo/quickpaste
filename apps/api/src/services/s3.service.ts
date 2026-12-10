@@ -47,7 +47,6 @@ async function retriveFile(name: string): Promise<GetObjectCommandOutput> {
         Key: name
     });
 
-    //@ts-ignore
     const response = await s3Client.send(requestConfig);
     return response;
 }
@@ -57,7 +56,6 @@ async function deleteFile(name: string): Promise<DeleteObjectCommandOutput> {
         Bucket: s3Config.bucketName,
         Key: name
     });
-    //@ts-ignore
     const response = await s3Client.send(requestConfig);
     return response;
 }
@@ -69,7 +67,6 @@ async function deleteFiles(names: string[]): Promise<DeleteObjectCommandOutput> 
             Objects: names.map(n => ({ Key: n }))
         }
     });
-    //@ts-ignore
     const response = await s3Client.send(requestConfig);
     return response;
 }

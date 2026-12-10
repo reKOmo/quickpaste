@@ -44,13 +44,13 @@ async function generate(req: Request, res: Response) {
                 try {
                     const permaToken = await generatePermaKey(userId);
                     res.send({ ok: true, result: permaToken });
-                } catch (err) {
+                } catch {
                     res.status(500).send({ ok: false, result: "Internal server error" });
                 }
             } else {
                 res.status(401).end();
             }
-        } catch (err) {
+        } catch {
             res.status(401).send({ ok: false, result: "Invalid api key" });
         }
     } else {
