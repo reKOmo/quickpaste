@@ -54,6 +54,11 @@ export default defineNuxtConfig({
 
     components: true,
 
+    build: {
+        // otherwise the server loads a second copy of the icon library, without any icons in it
+        transpile: ["@fortawesome/vue-fontawesome"]
+    },
+
     vite: {
         assetsInclude: ['**/*.md'],
         server: {

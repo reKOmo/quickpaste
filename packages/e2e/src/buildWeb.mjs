@@ -12,7 +12,9 @@ const nuxt = await loadNuxt({
     dev: false,
     overrides: {
         buildDir: join(outDirectory, "nuxt"),
-        nitro: { output: { dir: join(outDirectory, "output") } }
+        nitro: { output: { dir: join(outDirectory, "output") } },
+        // tells which element differs, normally only development builds do
+        vite: { define: { __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: "true" } }
     }
 });
 await buildNuxt(nuxt);

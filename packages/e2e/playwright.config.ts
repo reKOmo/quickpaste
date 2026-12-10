@@ -13,7 +13,9 @@ export default defineConfig({
         screenshot: "only-on-failure"
     },
     projects: [
-        { name: "chromium", use: { ...devices["Desktop Chrome"] } }
+        { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+        // the editor depends on details that differ between browsers
+        { name: "firefox", testMatch: "pastes.spec.ts", use: { ...devices["Desktop Firefox"] } }
     ],
     webServer: {
         command: "node src/stack.ts",

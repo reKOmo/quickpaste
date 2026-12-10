@@ -74,8 +74,29 @@ describe("PasteEditor", () => {
 
         expect(editor.get("h1").text()).toBe("Paste by someone");
         expect(editor.findAll("textarea").map(t => t.element.value)).toEqual(["const a = 1;", "b"]);
-        for (const textarea of editor.findAll("textarea")) expect(textarea.element.disabled).toBe(true);
+        for (const textarea of editor.findAll("textarea")) expect(textarea.element.readOnly).toBe(true);
         expect(editor.findAll("button")).toHaveLength(0);
+    });
+
+    it("doesn't insert tabs into a read-only paste", async () => {
+        const editor = await mountSuspended(PasteEditor, { props: { editable: false, paste: createPaste() } });
+        const textarea = editor.get("textarea");
+        await textarea.trigger("keydown", { key: "Tab" });
+
+        expect(textarea.element.value).toBe("const a = 1;");
+    });
+
+    it("adds and removes snippets when editing a paste", async () => {
+        const paste = createPaste();
+        const editor = await mountSuspended(PasteEditor, { props: { loggedIn: true, paste } });
+        await button(editor, "Add snippet")!.trigger("click");
+        expect(snippets(editor)).toHaveLength(3);
+        await button(editor, "Remove last")!.trigger("click");
+        await button(editor, "Remove last")!.trigger("click");
+
+        expect(snippets(editor)).toHaveLength(1);
+        // the paste belongs to the page
+        expect(paste).toEqual(createPaste());
     });
 
     it("keeps the snippets when editing a paste", async () => {

@@ -13,19 +13,14 @@
                         class="ml-2" />
                 </span>
             </h1>
-            <h2 class="h-min self-center">Created on <ClientOnly>{{ paste.created }}</ClientOnly>
+            <h2 class="h-min self-center">Created on <ClientOnly>{{ createdDate }}</ClientOnly>
             </h2>
         </div>
         <div ref="editor-conteiner"
             class="flex flex-col min-w-xs w-full editor lg:mr-8 pr-4 overflow-x-hidden md:overflow-y-auto md:max-h-2xl">
             <div>
-                <div v-if="paste">
-                    <SnippetEditor ref="snippet" v-for="(post, index) in paste.fragments" :key="index" :value="post"
-                        :editable="editable" class="mb-8" />
-                </div>
-                <div v-else>
-                    <SnippetEditor ref="snippet" v-for="id in snippets" :key="id" :editable="editable" class="mb-8" />
-                </div>
+                <SnippetEditor ref="snippet" v-for="(snippet, index) in snippets" :key="index" :value="snippet"
+                    :editable="editable" class="mb-8" />
             </div>
             <div v-if="editable" class="w-full px-4 flex justify-center space-x-4">
                 <button v-if="(loggedIn && snippetAmount() < 500) || snippetAmount() < 5" v-on:click="addSnippet"
@@ -59,12 +54,13 @@ export default {
     },
     data() {
         return {
-            snippets: [0]
+            // a copy, changes made to the paste itself wouldn't be rendered. Undefined is an empty snippet
+            snippets: this.paste ? [...this.paste.fragments] : [undefined]
         }
     },
-    mounted() {
-        if (this.paste) {
-            this.paste.created = (new Date(this.paste.created)).toLocaleDateString();
+    computed: {
+        createdDate() {
+            return (new Date(this.paste.created)).toLocaleDateString();
         }
     },
     methods: {
@@ -78,7 +74,7 @@ export default {
             }, 10);
         },
         snippetAmount() {
-            return this.paste ? this.paste.fragments.length : this.snippets.length;
+            return this.snippets.length;
         },
         createPaste(options) {
             let fragments = [];
@@ -92,16 +88,13 @@ export default {
             this.$emit("submit", paste);
         },
         addSnippet() {
-            const target = this.paste ? this.paste.fragments : this.snippets;
-            const newSnippet = this.paste ? target.length[target.length - 1] + 1 : undefined;
-            if ((this.loggedIn && target.length < 500) || target.length < 5) {
-                target.push(newSnippet);
+            if ((this.loggedIn && this.snippets.length < 500) || this.snippets.length < 5) {
+                this.snippets.push(undefined);
             }
             this.scrollSnippets()
         },
         removeSnippet() {
-            const target = this.paste ? this.paste.fragments : this.snippets;
-            target.pop();
+            this.snippets.pop();
             this.scrollSnippets()
         }
     }

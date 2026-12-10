@@ -26,7 +26,7 @@
             <div v-if="err == 401" class="flex flex-col items-center space-y-4">
                 <h2 class="text-xl text-gray-300">Enter password to view the paste</h2>
                 <div class="flex flex-col md:flex-row space-y-2 md:space-y-0">
-                    <input @keyup.enter="reloadPaste" v-model="password" type="password" autocomplete="off" class="p-2 w-full md:w-auto text-center text-white rounded border-none focus:outline-none text-lg text-bold bg-darkgray mr-4"/>
+                    <input @keyup.enter="reloadPaste" v-model="password" type="password" autocomplete="off" class="p-2 w-full md:w-auto text-white rounded border-none focus:outline-none text-lg text-bold bg-darkgray mr-4"/>
                     <button @click="reloadPaste" class="bg-gradient-to-tr from-green to-orange rounded p-2 text-center hover:shadow-lg">Enter</button>
                 </div>
             </div>

@@ -141,7 +141,7 @@ pnpm --filter api test        # only one app
 End-to-end tests build the whole app, run it on port 8190 with a fake GitHub login and click through it in a browser.
 
 ```
-pnpm --filter e2e exec playwright install chromium   # once, and after updating Playwright
+pnpm --filter e2e exec playwright install chromium firefox   # once, and after updating Playwright
 pnpm test:e2e
 pnpm test:e2e account.spec.ts                        # only one file
 ```

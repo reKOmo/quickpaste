@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test as base, type Page } from "@playwright/test";
 
-// Fails every test during which the page throws an error
+// Fails every test during which the page throws an error or renders something else than the server did
 export const test = base.extend<{ pageErrors: void }>({
     // tests should never depend on other sites
     context: async ({ context }, use) => {
@@ -11,6 +11,9 @@ export const test = base.extend<{ pageErrors: void }>({
     pageErrors: [async ({ page }, use) => {
         const errors: string[] = [];
         page.on("pageerror", error => errors.push(error.message));
+        page.on("console", (message) => {
+            if (/hydration/i.test(message.text())) errors.push(`${page.url()}: ${message.text()}`);
+        });
         await use();
         expect(errors).toEqual([]);
     }, { auto: true }]

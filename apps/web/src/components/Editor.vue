@@ -7,7 +7,8 @@
                 </code>
             </pre>
             <pre ref="line-numbers" class="line-numbers">1</pre>
-            <textarea v-model="text" :disabled="!editable" v-on:scroll="fixScroll" class="code-container" ref="input" v-on:keydown="type" v-on:input="update" resize="false" spellcheck="false"></textarea>
+            <!-- readonly instead of disabled, Firefox doesn't send scroll events for disabled fields -->
+            <textarea v-model="text" :readonly="!editable" v-on:scroll="fixScroll" class="code-container" ref="input" v-on:keydown="type" v-on:input="update" resize="false" spellcheck="false"></textarea>
         </div>
     </div>
 </template>
@@ -137,7 +138,7 @@
                 });
             },
             type(e) {
-                if (e.key == "Tab") {
+                if (this.editable && e.key == "Tab") {
                     e.preventDefault();
                     let pos = e.target.selectionStart;
                     let text = this.$data.inputElemet.value;
