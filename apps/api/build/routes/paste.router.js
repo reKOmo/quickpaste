@@ -50,7 +50,7 @@ const CheckPastePassword_1 = require("../middlewares/CheckPastePassword");
 const LimitDailyAccess_1 = require("../middlewares/LimitDailyAccess");
 const router = (0, express_1.Router)();
 exports.router = router;
-router.use("*", express_1.default.json(), (0, cookie_parser_1.default)());
+router.use(express_1.default.json(), (0, cookie_parser_1.default)());
 router.post("/", ParseRequest_1.parseRequest, LimitDailyAccess_1.limitDailyAccess, CheckUploadedPaste_1.checkUploadPaste, paste_controller_1.uploadPaste);
 router.get("/:pasteId", ParseRequest_1.parseRequest, GetPasteData_1.getPasteData, CheckPasteOwnership_1.assertPasteOwnershipPrivate, CheckPastePassword_1.checkPassword, paste_controller_1.getPaste);
 router.delete("/:pasteId", ParseRequest_1.parseRequest, Gatekeeper_1.gatekeep, GetPasteData_1.getPasteData, CheckPasteOwnership_1.assertPasteOwnership, paste_controller_1.deletePaste);

@@ -46,6 +46,6 @@ exports.router = router;
 router.all("/keys/auth", (0, cookie_parser_1.default)(), api_key.auth);
 router.all("/keys/generate", (0, cookie_parser_1.default)(), api_key.generate);
 router.post("/user/login", (0, express_1.json)(), user.login);
-router.all("*", function (_, res) {
+router.all("/{*path}", function (_, res) {
     res.status(404).send({ ok: false, result: "Invalid path" });
 });

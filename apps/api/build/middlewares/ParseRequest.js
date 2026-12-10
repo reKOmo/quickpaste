@@ -29,7 +29,7 @@ function parseRequest(req, res, next) {
             res.status(404).send((0, ServerResponse_1.ServerResponse)(false, ServerResponse_1.DefaultResponses.NOT_FOUND));
             return;
         }
-        req.additional["pasteUUID"] = pasteId;
+        req.additional["pasteUUID"] = pasteTest.value;
     }
     if (req.headers["paste-authorization"]) {
         req.additional["password"] = Array.isArray(req.headers["paste-authorization"]) ? req.headers["paste-authorization"][0] : req.headers["paste-authorization"];

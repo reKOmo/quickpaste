@@ -50,6 +50,6 @@ router.get("/api/status", (_, res) => {
 router.use("/api/paste", paste.router);
 router.use("/api/user", user.router);
 router.use("/internalapi", internalapi.router);
-router.all("*", (_, res) => {
+router.all("/{*path}", (_, res) => {
     res.status(404).send({ ok: false, result: "Invalid path" });
 });

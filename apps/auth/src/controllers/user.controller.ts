@@ -11,7 +11,7 @@ const loginData = Joi.object({
 });
 
 async function login(req: Request, res: Response) {
-    const body = req.body;
+    const body = req.body ?? {};
     const data = loginData.validate(body);
 
     if (data.error) {

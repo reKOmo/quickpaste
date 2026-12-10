@@ -31,7 +31,7 @@ function parseRequest(req: FullRequest, res: Response, next: () => void) {
             return;
         }
 
-        req.additional["pasteUUID"] = pasteId;
+        req.additional["pasteUUID"] = pasteTest.value;
     }
 
     if (req.headers["paste-authorization"]) {

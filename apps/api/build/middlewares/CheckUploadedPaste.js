@@ -73,8 +73,8 @@ const userPaste = joi_1.default.object({
 });
 function checkUploadPaste(req, res, next) {
     return __awaiter(this, void 0, void 0, function* () {
-        var _a;
-        const validPaste = userPaste.validate(req.body);
+        var _a, _b;
+        const validPaste = userPaste.validate((_a = req.body) !== null && _a !== void 0 ? _a : {});
         if (validPaste.error) {
             res.status(400).send((0, ServerResponse_1.ServerResponse)(false, validPaste.error.details[0].message));
             return;
@@ -90,7 +90,7 @@ function checkUploadPaste(req, res, next) {
             }
         }
         //if password is empty set to undefined
-        if (((_a = validPaste.value.password) === null || _a === void 0 ? void 0 : _a.length) == 0) {
+        if (((_b = validPaste.value.password) === null || _b === void 0 ? void 0 : _b.length) == 0) {
             validPaste.value.password = undefined;
         }
         req.additional["uploadedPaste"] = validPaste.value;

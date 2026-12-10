@@ -85,19 +85,20 @@ var loginData = joi_1.default.object({
 function login(req, res) {
     return __awaiter(this, void 0, void 0, function () {
         var body, data, token, _a, err_1;
-        return __generator(this, function (_b) {
-            switch (_b.label) {
+        var _b;
+        return __generator(this, function (_c) {
+            switch (_c.label) {
                 case 0:
-                    body = req.body;
+                    body = (_b = req.body) !== null && _b !== void 0 ? _b : {};
                     data = loginData.validate(body);
                     if (data.error) {
                         res.status(403).send({ ok: false, result: "Incorrect data format" });
                         return [2 /*return*/];
                     }
                     token = "";
-                    _b.label = 1;
+                    _c.label = 1;
                 case 1:
-                    _b.trys.push([1, 5, , 6]);
+                    _c.trys.push([1, 5, , 6]);
                     _a = data.value.type;
                     switch (_a) {
                         case "github": return [3 /*break*/, 2];
@@ -105,11 +106,11 @@ function login(req, res) {
                     return [3 /*break*/, 4];
                 case 2: return [4 /*yield*/, loginGithub(data.value)];
                 case 3:
-                    token = _b.sent();
+                    token = _c.sent();
                     return [3 /*break*/, 4];
                 case 4: return [3 /*break*/, 6];
                 case 5:
-                    err_1 = _b.sent();
+                    err_1 = _c.sent();
                     console.log(err_1);
                     res.status(500).send(err_1);
                     return [2 /*return*/];

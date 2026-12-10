@@ -12,7 +12,7 @@ router.all("/keys/generate", cookieParser(), api_key.generate);
 router.post("/user/login", json(), user.login);
 
 
-router.all("*", (_, res) => {
+router.all("/{*path}", (_, res) => {
     res.status(404).send({ ok: false, result: "Invalid path" });
 });
 
