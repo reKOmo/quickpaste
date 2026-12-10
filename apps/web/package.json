@@ -12,23 +12,23 @@
   },
   "devDependencies": {
     "@types/marked": "^6.0.0",
-    "nuxt": "^3.16.2",
+    "nuxt": "^3.21.11",
     "nuxt-windicss": "^3.0.1"
   },
   "dependencies": {
-    "@fortawesome/fontawesome-svg-core": "^6.2.1",
-    "@fortawesome/free-brands-svg-icons": "^6.2.1",
-    "@fortawesome/free-regular-svg-icons": "^6.2.1",
-    "@fortawesome/free-solid-svg-icons": "^6.2.1",
-    "@fortawesome/vue-fontawesome": "^3.0.2",
+    "@fortawesome/fontawesome-svg-core": "^6.7.2",
+    "@fortawesome/free-brands-svg-icons": "^6.7.2",
+    "@fortawesome/free-regular-svg-icons": "^6.7.2",
+    "@fortawesome/free-solid-svg-icons": "^6.7.2",
+    "@fortawesome/vue-fontawesome": "^3.3.3",
     "@pinia/nuxt": "^0.10.1",
-    "dotenv": "^16.0.2",
+    "dotenv": "^16.6.1",
     "interfaces": "workspace:*",
-    "marked": "^15.0.7",
-    "pinia": "^3.0.1",
-    "prismjs": "^1.28.0",
+    "marked": "^15.0.12",
+    "pinia": "^3.0.4",
+    "prismjs": "^1.30.0",
     "quickpaste-constants": "workspace:*",
-    "sass": "^1.53.0",
-    "vue": "^3.4.21"
+    "sass": "^1.109.0",
+    "vue": "^3.5.47"
   }
 }

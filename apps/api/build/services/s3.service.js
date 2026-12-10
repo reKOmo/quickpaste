@@ -26,7 +26,10 @@ const s3Client = new client_s3_1.S3Client({
         accessKeyId: s3_config_1.default.accessKey
     },
     endpoint: s3_config_1.default.endpoint,
-    forcePathStyle: true
+    forcePathStyle: true,
+    // SDK >= 3.729 adds CRC checksums by default, which some S3-compatible providers reject
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED"
 });
 function uploadFile(name, file) {
     return __awaiter(this, void 0, void 0, function* () {

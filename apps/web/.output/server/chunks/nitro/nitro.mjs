@@ -1,11 +1,17 @@
-import process from 'node:process';globalThis._importMeta_=globalThis._importMeta_||{url:"file:///_entry.js",env:process.env};import ft, { Server as Server$1 } from 'node:http';
-import Qa, { Server } from 'node:https';
+import process from 'node:process';globalThis._importMeta_=globalThis._importMeta_||{url:"file:///_entry.js",env:process.env};import http, { Server as Server$1 } from 'node:http';
+import https, { Server } from 'node:https';
 import { EventEmitter } from 'node:events';
 import { Buffer as Buffer$1 } from 'node:buffer';
 import { promises, existsSync } from 'node:fs';
 import { resolve as resolve$1, dirname as dirname$1, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { createHead as createHead$1, propsToString } from 'unhead/server';
+import { walkResolver } from 'unhead/utils';
+import { isRef, toValue, hasInjectionContext, inject, getCurrentScope, ref, watchEffect, getCurrentInstance, onBeforeUnmount, onDeactivated, onActivated } from 'vue';
+import { DeprecationsPlugin, PromisesPlugin, TemplateParamsPlugin, AliasSortingPlugin } from 'unhead/plugins';
+import { createRenderer } from 'vue-bundle-renderer/runtime';
+import { renderToString } from 'vue/server-renderer';
 
 const suspectProtoRx = /"(?:_|\\u0{2}5[Ff]){2}(?:p|\\u0{2}70)(?:r|\\u0{2}72)(?:o|\\u0{2}6[Ff])(?:t|\\u0{2}74)(?:o|\\u0{2}6[Ff])(?:_|\\u0{2}5[Ff]){2}"\s*:/;
 const suspectConstructorRx = /"(?:c|\\u0063)(?:o|\\u006[Ff])(?:n|\\u006[Ee])(?:s|\\u0073)(?:t|\\u0074)(?:r|\\u0072)(?:u|\\u0075)(?:c|\\u0063)(?:t|\\u0074)(?:o|\\u006[Ff])(?:r|\\u0072)"\s*:/;
@@ -79,12 +85,14 @@ const HASH_RE = /#/g;
 const AMPERSAND_RE = /&/g;
 const SLASH_RE = /\//g;
 const EQUAL_RE = /=/g;
+const IM_RE = /\?/g;
 const PLUS_RE = /\+/g;
 const ENC_CARET_RE = /%5e/gi;
 const ENC_BACKTICK_RE = /%60/gi;
 const ENC_PIPE_RE = /%7c/gi;
 const ENC_SPACE_RE = /%20/gi;
 const ENC_SLASH_RE = /%2f/gi;
+const ENC_ENC_SLASH_RE = /%252f/gi;
 function encode(text) {
   return encodeURI("" + text).replace(ENC_PIPE_RE, "|");
 }
@@ -94,7 +102,10 @@ function encodeQueryValue(input) {
 function encodeQueryKey(text) {
   return encodeQueryValue(text).replace(EQUAL_RE, "%3D");
 }
-function decode$2(text = "") {
+function encodePath(text) {
+  return encode(text).replace(HASH_RE, "%23").replace(IM_RE, "%3F").replace(ENC_ENC_SLASH_RE, "%2F").replace(AMPERSAND_RE, "%26").replace(PLUS_RE, "%2B");
+}
+function decode$1(text = "") {
   try {
     return decodeURIComponent("" + text);
   } catch {
@@ -102,17 +113,17 @@ function decode$2(text = "") {
   }
 }
 function decodePath(text) {
-  return decode$2(text.replace(ENC_SLASH_RE, "%252F"));
+  return decode$1(text.replace(ENC_SLASH_RE, "%252F"));
 }
 function decodeQueryKey(text) {
-  return decode$2(text.replace(PLUS_RE, " "));
+  return decode$1(text.replace(PLUS_RE, " "));
 }
 function decodeQueryValue(text) {
-  return decode$2(text.replace(PLUS_RE, " "));
+  return decode$1(text.replace(PLUS_RE, " "));
 }
 
 function parseQuery(parametersString = "") {
-  const object = {};
+  const object = /* @__PURE__ */ Object.create(null);
   if (parametersString[0] === "?") {
     parametersString = parametersString.slice(1);
   }
@@ -144,7 +155,9 @@ function encodeQueryItem(key, value) {
     return encodeQueryKey(key);
   }
   if (Array.isArray(value)) {
-    return value.map((_value) => `${encodeQueryKey(key)}=${encodeQueryValue(_value)}`).join("&");
+    return value.map(
+      (_value) => `${encodeQueryKey(key)}=${encodeQueryValue(_value)}`
+    ).join("&");
   }
   return `${encodeQueryKey(key)}=${encodeQueryValue(value)}`;
 }
@@ -186,7 +199,7 @@ function withoutTrailingSlash(input = "", respectQueryAndFragment) {
   let path = input;
   let fragment = "";
   const fragmentIndex = input.indexOf("#");
-  if (fragmentIndex >= 0) {
+  if (fragmentIndex !== -1) {
     path = input.slice(0, fragmentIndex);
     fragment = input.slice(fragmentIndex);
   }
@@ -204,7 +217,7 @@ function withTrailingSlash(input = "", respectQueryAndFragment) {
   let path = input;
   let fragment = "";
   const fragmentIndex = input.indexOf("#");
-  if (fragmentIndex >= 0) {
+  if (fragmentIndex !== -1) {
     path = input.slice(0, fragmentIndex);
     fragment = input.slice(fragmentIndex);
     if (!path) {
@@ -226,7 +239,10 @@ function withBase(input, base) {
   }
   const _base = withoutTrailingSlash(base);
   if (input.startsWith(_base)) {
-    return input;
+    const nextChar = input[_base.length];
+    if (!nextChar || nextChar === "/" || nextChar === "?") {
+      return input;
+    }
   }
   return joinURL(_base, input);
 }
@@ -238,8 +254,12 @@ function withoutBase(input, base) {
   if (!input.startsWith(_base)) {
     return input;
   }
-  const trimmed = input.slice(_base.length);
-  return trimmed[0] === "/" ? trimmed : "/" + trimmed;
+  const nextChar = input[_base.length];
+  if (nextChar && nextChar !== "/" && nextChar !== "?") {
+    return input;
+  }
+  const trimmed = input.slice(_base.length).replace(/^\/+/, "");
+  return "/" + trimmed;
 }
 function withQuery(input, query) {
   const parsed = parseURL(input);
@@ -331,7 +351,7 @@ function parseURL(input = "", defaultProto) {
     };
   }
   if (!hasProtocol(input, { acceptRelative: true })) {
-    return parsePath(input);
+    return defaultProto ? parseURL(defaultProto + input) : parsePath(input);
   }
   const [, protocol = "", auth, hostAndPath = ""] = input.replace(/\\/g, "/").match(/^[\s\0]*([\w+.-]{2,}:)?\/\/([^/@]+@)?(.*)/) || [];
   let [, host = "", path = ""] = hostAndPath.match(/([^#/?]*)(.*)?/) || [];
@@ -367,13 +387,19 @@ function stringifyParsedURL(parsed) {
   return proto + auth + host + pathname + search + hash;
 }
 
-function parse$1(str, options) {
+const NullObject = /* @__PURE__ */ (() => {
+  const C = function() {
+  };
+  C.prototype = /* @__PURE__ */ Object.create(null);
+  return C;
+})();
+function parse(str, options) {
   if (typeof str !== "string") {
     throw new TypeError("argument str must be a string");
   }
-  const obj = {};
+  const obj = new NullObject();
   const opt = {};
-  const dec = opt.decode || decode$1;
+  const dec = opt.decode || decode;
   let index = 0;
   while (index < str.length) {
     const eqIdx = str.indexOf("=", index);
@@ -397,16 +423,16 @@ function parse$1(str, options) {
       if (val.codePointAt(0) === 34) {
         val = val.slice(1, -1);
       }
-      obj[key] = tryDecode$1(val, dec);
+      obj[key] = tryDecode(val, dec);
     }
     index = endIdx + 1;
   }
   return obj;
 }
-function decode$1(str) {
+function decode(str) {
   return str.includes("%") ? decodeURIComponent(str) : str;
 }
-function tryDecode$1(str, decode2) {
+function tryDecode(str, decode2) {
   try {
     return decode2(str);
   } catch {
@@ -822,8 +848,8 @@ function _defu(baseObject, defaults, namespace = ".", merger) {
   if (!isPlainObject(defaults)) {
     return _defu(baseObject, {}, namespace, merger);
   }
-  const object = Object.assign({}, defaults);
-  for (const key in baseObject) {
+  const object = { ...defaults };
+  for (const key of Object.keys(baseObject)) {
     if (key === "__proto__" || key === "constructor") {
       continue;
     }
@@ -863,7 +889,7 @@ const defuFn = createDefu((object, key, currentValue) => {
   }
 });
 
-function o(n){throw new Error(`${n} is not implemented yet!`)}let i$1 = class i extends EventEmitter{__unenv__={};readableEncoding=null;readableEnded=true;readableFlowing=false;readableHighWaterMark=0;readableLength=0;readableObjectMode=false;readableAborted=false;readableDidRead=false;closed=false;errored=null;readable=false;destroyed=false;static from(e,t){return new i(t)}constructor(e){super();}_read(e){}read(e){}setEncoding(e){return this}pause(){return this}resume(){return this}isPaused(){return  true}unpipe(e){return this}unshift(e,t){}wrap(e){return this}push(e,t){return  false}_destroy(e,t){this.removeAllListeners();}destroy(e){return this.destroyed=true,this._destroy(e),this}pipe(e,t){return {}}compose(e,t){throw new Error("Method not implemented.")}[Symbol.asyncDispose](){return this.destroy(),Promise.resolve()}async*[Symbol.asyncIterator](){throw o("Readable.asyncIterator")}iterator(e){throw o("Readable.iterator")}map(e,t){throw o("Readable.map")}filter(e,t){throw o("Readable.filter")}forEach(e,t){throw o("Readable.forEach")}reduce(e,t,r){throw o("Readable.reduce")}find(e,t){throw o("Readable.find")}findIndex(e,t){throw o("Readable.findIndex")}some(e,t){throw o("Readable.some")}toArray(e){throw o("Readable.toArray")}every(e,t){throw o("Readable.every")}flatMap(e,t){throw o("Readable.flatMap")}drop(e,t){throw o("Readable.drop")}take(e,t){throw o("Readable.take")}asIndexedPairs(e){throw o("Readable.asIndexedPairs")}};let l$1 = class l extends EventEmitter{__unenv__={};writable=true;writableEnded=false;writableFinished=false;writableHighWaterMark=0;writableLength=0;writableObjectMode=false;writableCorked=0;closed=false;errored=null;writableNeedDrain=false;destroyed=false;_data;_encoding="utf8";constructor(e){super();}pipe(e,t){return {}}_write(e,t,r){if(this.writableEnded){r&&r();return}if(this._data===void 0)this._data=e;else {const s=typeof this._data=="string"?Buffer$1.from(this._data,this._encoding||t||"utf8"):this._data,a=typeof e=="string"?Buffer$1.from(e,t||this._encoding||"utf8"):e;this._data=Buffer$1.concat([s,a]);}this._encoding=t,r&&r();}_writev(e,t){}_destroy(e,t){}_final(e){}write(e,t,r){const s=typeof t=="string"?this._encoding:"utf8",a=typeof t=="function"?t:typeof r=="function"?r:void 0;return this._write(e,s,a),true}setDefaultEncoding(e){return this}end(e,t,r){const s=typeof e=="function"?e:typeof t=="function"?t:typeof r=="function"?r:void 0;if(this.writableEnded)return s&&s(),this;const a=e===s?void 0:e;if(a){const u=t===s?void 0:t;this.write(a,u,s);}return this.writableEnded=true,this.writableFinished=true,this.emit("close"),this.emit("finish"),this}cork(){}uncork(){}destroy(e){return this.destroyed=true,delete this._data,this.removeAllListeners(),this}compose(e,t){throw new Error("Method not implemented.")}};const c$1=class c{allowHalfOpen=true;_destroy;constructor(e=new i$1,t=new l$1){Object.assign(this,e),Object.assign(this,t),this._destroy=g(e._destroy,t._destroy);}};function _(){return Object.assign(c$1.prototype,i$1.prototype),Object.assign(c$1.prototype,l$1.prototype),c$1}function g(...n){return function(...e){for(const t of n)t(...e);}}const m=_();class A extends m{__unenv__={};bufferSize=0;bytesRead=0;bytesWritten=0;connecting=false;destroyed=false;pending=false;localAddress="";localPort=0;remoteAddress="";remoteFamily="";remotePort=0;autoSelectFamilyAttemptedAddresses=[];readyState="readOnly";constructor(e){super();}write(e,t,r){return  false}connect(e,t,r){return this}end(e,t,r){return this}setEncoding(e){return this}pause(){return this}resume(){return this}setTimeout(e,t){return this}setNoDelay(e){return this}setKeepAlive(e,t){return this}address(){return {}}unref(){return this}ref(){return this}destroySoon(){this.destroy();}resetAndDestroy(){const e=new Error("ERR_SOCKET_CLOSED");return e.code="ERR_SOCKET_CLOSED",this.destroy(e),this}}class y extends i$1{aborted=false;httpVersion="1.1";httpVersionMajor=1;httpVersionMinor=1;complete=true;connection;socket;headers={};trailers={};method="GET";url="/";statusCode=200;statusMessage="";closed=false;errored=null;readable=false;constructor(e){super(),this.socket=this.connection=e||new A;}get rawHeaders(){const e=this.headers,t=[];for(const r in e)if(Array.isArray(e[r]))for(const s of e[r])t.push(r,s);else t.push(r,e[r]);return t}get rawTrailers(){return []}setTimeout(e,t){return this}get headersDistinct(){return p(this.headers)}get trailersDistinct(){return p(this.trailers)}}function p(n){const e={};for(const[t,r]of Object.entries(n))t&&(e[t]=(Array.isArray(r)?r:[r]).filter(Boolean));return e}class w extends l$1{statusCode=200;statusMessage="";upgrading=false;chunkedEncoding=false;shouldKeepAlive=false;useChunkedEncodingByDefault=false;sendDate=false;finished=false;headersSent=false;strictContentLength=false;connection=null;socket=null;req;_headers={};constructor(e){super(),this.req=e;}assignSocket(e){e._httpMessage=this,this.socket=e,this.connection=e,this.emit("socket",e),this._flush();}_flush(){this.flushHeaders();}detachSocket(e){}writeContinue(e){}writeHead(e,t,r){e&&(this.statusCode=e),typeof t=="string"&&(this.statusMessage=t,t=void 0);const s=r||t;if(s&&!Array.isArray(s))for(const a in s)this.setHeader(a,s[a]);return this.headersSent=true,this}writeProcessing(){}setTimeout(e,t){return this}appendHeader(e,t){e=e.toLowerCase();const r=this._headers[e],s=[...Array.isArray(r)?r:[r],...Array.isArray(t)?t:[t]].filter(Boolean);return this._headers[e]=s.length>1?s:s[0],this}setHeader(e,t){return this._headers[e.toLowerCase()]=t,this}setHeaders(e){for(const[t,r]of Object.entries(e))this.setHeader(t,r);return this}getHeader(e){return this._headers[e.toLowerCase()]}getHeaders(){return this._headers}getHeaderNames(){return Object.keys(this._headers)}hasHeader(e){return e.toLowerCase()in this._headers}removeHeader(e){delete this._headers[e.toLowerCase()];}addTrailers(e){}flushHeaders(){}writeEarlyHints(e,t){typeof t=="function"&&t();}}const E=(()=>{const n=function(){};return n.prototype=Object.create(null),n})();function R(n={}){const e=new E,t=Array.isArray(n)||H(n)?n:Object.entries(n);for(const[r,s]of t)if(s){if(e[r]===void 0){e[r]=s;continue}e[r]=[...Array.isArray(e[r])?e[r]:[e[r]],...Array.isArray(s)?s:[s]];}return e}function H(n){return typeof n?.entries=="function"}function S(n={}){if(n instanceof Headers)return n;const e=new Headers;for(const[t,r]of Object.entries(n))if(r!==void 0){if(Array.isArray(r)){for(const s of r)e.append(t,String(s));continue}e.set(t,String(r));}return e}const C=new Set([101,204,205,304]);async function b(n,e){const t=new y,r=new w(t);t.url=e.url?.toString()||"/";let s;if(!t.url.startsWith("/")){const d=new URL(t.url);s=d.host,t.url=d.pathname+d.search+d.hash;}t.method=e.method||"GET",t.headers=R(e.headers||{}),t.headers.host||(t.headers.host=e.host||s||"localhost"),t.connection.encrypted=t.connection.encrypted||e.protocol==="https",t.body=e.body||null,t.__unenv__=e.context,await n(t,r);let a=r._data;(C.has(r.statusCode)||t.method.toUpperCase()==="HEAD")&&(a=null,delete r._headers["content-length"]);const u={status:r.statusCode,statusText:r.statusMessage,headers:r._headers,body:a};return t.destroy(),r.destroy(),u}async function O(n,e,t={}){try{const r=await b(n,{url:e,...t});return new Response(r.body,{status:r.status,statusText:r.statusText,headers:S(r.headers)})}catch(r){return new Response(r.toString(),{status:Number.parseInt(r.statusCode||r.code)||500,statusText:r.statusText})}}
+function o(n){throw new Error(`${n} is not implemented yet!`)}let i$1 = class i extends EventEmitter{__unenv__={};readableEncoding=null;readableEnded=true;readableFlowing=false;readableHighWaterMark=0;readableLength=0;readableObjectMode=false;readableAborted=false;readableDidRead=false;closed=false;errored=null;readable=false;destroyed=false;static from(e,t){return new i(t)}constructor(e){super();}_read(e){}read(e){}setEncoding(e){return this}pause(){return this}resume(){return this}isPaused(){return  true}unpipe(e){return this}unshift(e,t){}wrap(e){return this}push(e,t){return  false}_destroy(e,t){this.removeAllListeners();}destroy(e){return this.destroyed=true,this._destroy(e),this}pipe(e,t){return {}}compose(e,t){throw new Error("Method not implemented.")}[Symbol.asyncDispose](){return this.destroy(),Promise.resolve()}async*[Symbol.asyncIterator](){throw o("Readable.asyncIterator")}iterator(e){throw o("Readable.iterator")}map(e,t){throw o("Readable.map")}filter(e,t){throw o("Readable.filter")}forEach(e,t){throw o("Readable.forEach")}reduce(e,t,r){throw o("Readable.reduce")}find(e,t){throw o("Readable.find")}findIndex(e,t){throw o("Readable.findIndex")}some(e,t){throw o("Readable.some")}toArray(e){throw o("Readable.toArray")}every(e,t){throw o("Readable.every")}flatMap(e,t){throw o("Readable.flatMap")}drop(e,t){throw o("Readable.drop")}take(e,t){throw o("Readable.take")}asIndexedPairs(e){throw o("Readable.asIndexedPairs")}};let l$1 = class l extends EventEmitter{__unenv__={};writable=true;writableEnded=false;writableFinished=false;writableHighWaterMark=0;writableLength=0;writableObjectMode=false;writableCorked=0;closed=false;errored=null;writableNeedDrain=false;writableAborted=false;destroyed=false;_data;_encoding="utf8";constructor(e){super();}pipe(e,t){return {}}_write(e,t,r){if(this.writableEnded){r&&r();return}if(this._data===void 0)this._data=e;else {const s=typeof this._data=="string"?Buffer$1.from(this._data,this._encoding||t||"utf8"):this._data,a=typeof e=="string"?Buffer$1.from(e,t||this._encoding||"utf8"):e;this._data=Buffer$1.concat([s,a]);}this._encoding=t,r&&r();}_writev(e,t){}_destroy(e,t){}_final(e){}write(e,t,r){const s=typeof t=="string"?this._encoding:"utf8",a=typeof t=="function"?t:typeof r=="function"?r:void 0;return this._write(e,s,a),true}setDefaultEncoding(e){return this}end(e,t,r){const s=typeof e=="function"?e:typeof t=="function"?t:typeof r=="function"?r:void 0;if(this.writableEnded)return s&&s(),this;const a=e===s?void 0:e;if(a){const u=t===s?void 0:t;this.write(a,u);}return this.writableEnded=true,this.writableFinished=true,this.emit("close"),this.emit("finish"),s&&s(),this}cork(){}uncork(){}destroy(e){return this.destroyed=true,delete this._data,this.removeAllListeners(),this}compose(e,t){throw new Error("Method not implemented.")}[Symbol.asyncDispose](){return Promise.resolve()}};const c=class{allowHalfOpen=true;_destroy;constructor(e=new i$1,t=new l$1){Object.assign(this,e),Object.assign(this,t),this._destroy=m(e._destroy,t._destroy);}};function _(){return Object.assign(c.prototype,i$1.prototype),Object.assign(c.prototype,l$1.prototype),c}function m(...n){return function(...e){for(const t of n)t(...e);}}const g=_();class A extends g{__unenv__={};bufferSize=0;bytesRead=0;bytesWritten=0;connecting=false;destroyed=false;pending=false;localAddress="";localPort=0;remoteAddress="";remoteFamily="";remotePort=0;autoSelectFamilyAttemptedAddresses=[];readyState="readOnly";constructor(e){super();}write(e,t,r){return  false}connect(e,t,r){return this}end(e,t,r){return this}setEncoding(e){return this}pause(){return this}resume(){return this}setTimeout(e,t){return this}setNoDelay(e){return this}setKeepAlive(e,t){return this}address(){return {}}unref(){return this}ref(){return this}destroySoon(){this.destroy();}resetAndDestroy(){const e=new Error("ERR_SOCKET_CLOSED");return e.code="ERR_SOCKET_CLOSED",this.destroy(e),this}}class y extends i$1{aborted=false;httpVersion="1.1";httpVersionMajor=1;httpVersionMinor=1;complete=true;connection;socket;headers={};trailers={};method="GET";url="/";statusCode=200;statusMessage="";closed=false;errored=null;readable=false;constructor(e){super(),this.socket=this.connection=e||new A;}get rawHeaders(){const e=this.headers,t=[];for(const r in e)if(Array.isArray(e[r]))for(const s of e[r])t.push(r,s);else t.push(r,e[r]);return t}get rawTrailers(){return []}setTimeout(e,t){return this}get headersDistinct(){return p(this.headers)}get trailersDistinct(){return p(this.trailers)}}function p(n){const e={};for(const[t,r]of Object.entries(n))t&&(e[t]=(Array.isArray(r)?r:[r]).filter(Boolean));return e}class w extends l$1{statusCode=200;statusMessage="";upgrading=false;chunkedEncoding=false;shouldKeepAlive=false;useChunkedEncodingByDefault=false;sendDate=false;finished=false;headersSent=false;strictContentLength=false;connection=null;socket=null;req;_headers={};constructor(e){super(),this.req=e;}assignSocket(e){e._httpMessage=this,this.socket=e,this.connection=e,this.emit("socket",e),this._flush();}_flush(){this.flushHeaders();}detachSocket(e){}writeContinue(e){}writeHead(e,t,r){e&&(this.statusCode=e),typeof t=="string"&&(this.statusMessage=t,t=void 0);const s=r||t;if(s&&!Array.isArray(s))for(const a in s)this.setHeader(a,s[a]);return this.headersSent=true,this}writeProcessing(){}setTimeout(e,t){return this}appendHeader(e,t){e=e.toLowerCase();const r=this._headers[e],s=[...Array.isArray(r)?r:[r],...Array.isArray(t)?t:[t]].filter(Boolean);return this._headers[e]=s.length>1?s:s[0],this}setHeader(e,t){return this._headers[e.toLowerCase()]=t,this}setHeaders(e){for(const[t,r]of Object.entries(e))this.setHeader(t,r);return this}getHeader(e){return this._headers[e.toLowerCase()]}getHeaders(){return this._headers}getHeaderNames(){return Object.keys(this._headers)}hasHeader(e){return e.toLowerCase()in this._headers}removeHeader(e){delete this._headers[e.toLowerCase()];}addTrailers(e){}flushHeaders(){}writeEarlyHints(e,t){typeof t=="function"&&t();}}const E=(()=>{const n=function(){};return n.prototype=Object.create(null),n})();function R(n={}){const e=new E,t=Array.isArray(n)||H(n)?n:Object.entries(n);for(const[r,s]of t)if(s){if(e[r]===void 0){e[r]=s;continue}e[r]=[...Array.isArray(e[r])?e[r]:[e[r]],...Array.isArray(s)?s:[s]];}return e}function H(n){return typeof n?.entries=="function"}function v(n={}){if(n instanceof Headers)return n;const e=new Headers;for(const[t,r]of Object.entries(n))if(r!==void 0){if(Array.isArray(r)){for(const s of r)e.append(t,String(s));continue}e.set(t,String(r));}return e}const S=new Set([101,204,205,304]);async function b(n,e){const t=new y,r=new w(t);t.url=e.url?.toString()||"/";let s;if(!t.url.startsWith("/")){const d=new URL(t.url);s=d.host,t.url=d.pathname+d.search+d.hash;}t.method=e.method||"GET",t.headers=R(e.headers||{}),t.headers.host||(t.headers.host=e.host||s||"localhost"),t.connection.encrypted=t.connection.encrypted||e.protocol==="https",t.body=e.body||null,t.__unenv__=e.context,await n(t,r);let a=r._data;(S.has(r.statusCode)||t.method.toUpperCase()==="HEAD")&&(a=null,delete r._headers["content-length"]);const u={status:r.statusCode,statusText:r.statusMessage,headers:r._headers,body:a};return t.destroy(),r.destroy(),u}async function C(n,e,t={}){try{const r=await b(n,{url:e,...t});return new Response(r.body,{status:r.status,statusText:r.statusText,headers:v(r.headers)})}catch(r){return new Response(r.toString(),{status:Number.parseInt(r.statusCode||r.code)||500,statusText:r.statusText})}}
 
 function hasProp(obj, prop) {
   try {
@@ -895,7 +921,7 @@ class H3Error extends Error {
     if (this.statusMessage) {
       obj.statusMessage = sanitizeStatusMessage(this.statusMessage);
     }
-    if (this.data !== undefined) {
+    if (this.data !== void 0) {
       obj.data = this.data;
     }
     return obj;
@@ -947,10 +973,10 @@ function createError$1(input) {
       );
     }
   }
-  if (input.fatal !== undefined) {
+  if (input.fatal !== void 0) {
     err.fatal = input.fatal;
   }
-  if (input.unhandled !== undefined) {
+  if (input.unhandled !== void 0) {
     err.unhandled = input.unhandled;
   }
   return err;
@@ -975,7 +1001,7 @@ function sendError(event, error, debug) {
   const _code = Number.parseInt(h3Error.statusCode);
   setResponseStatus(event, _code, h3Error.statusMessage);
   event.node.res.setHeader("content-type", MIMES.json);
-  event.node.res.end(JSON.stringify(responseBody, undefined, 2));
+  event.node.res.end(JSON.stringify(responseBody, void 0, 2));
 }
 function isError(input) {
   return input?.constructor?.__h3_error__ === true;
@@ -1017,7 +1043,8 @@ function getRequestHeader(event, name) {
 }
 function getRequestHost(event, opts = {}) {
   if (opts.xForwardedHost) {
-    const xForwardedHost = event.node.req.headers["x-forwarded-host"];
+    const _header = event.node.req.headers["x-forwarded-host"];
+    const xForwardedHost = (_header || "").split(",").shift()?.trim();
     if (xForwardedHost) {
       return xForwardedHost;
     }
@@ -1041,7 +1068,6 @@ function getRequestURL(event, opts = {}) {
 }
 
 const RawBodySymbol = Symbol.for("h3RawBody");
-const ParsedBodySymbol = Symbol.for("h3ParsedBody");
 const PayloadMethods$1 = ["PATCH", "POST", "PUT", "DELETE"];
 function readRawBody(event, encoding = "utf8") {
   assertMethod(event, PayloadMethods$1);
@@ -1084,12 +1110,17 @@ function readRawBody(event, encoding = "utf8") {
       if (_resolved instanceof URLSearchParams) {
         return Buffer.from(_resolved.toString());
       }
+      if (_resolved instanceof FormData) {
+        return new Response(_resolved).bytes().then((uint8arr) => Buffer.from(uint8arr));
+      }
       return Buffer.from(_resolved);
     });
     return encoding ? promise2.then((buff) => buff.toString(encoding)) : promise2;
   }
-  if (!Number.parseInt(event.node.req.headers["content-length"] || "") && !String(event.node.req.headers["transfer-encoding"] ?? "").split(",").map((e) => e.trim()).filter(Boolean).includes("chunked")) {
-    return Promise.resolve(undefined);
+  if (!Number.parseInt(event.node.req.headers["content-length"] || "") && !/\bchunked\b/i.test(
+    String(event.node.req.headers["transfer-encoding"] ?? "")
+  )) {
+    return Promise.resolve(void 0);
   }
   const promise = event.node.req[RawBodySymbol] = new Promise(
     (resolve, reject) => {
@@ -1105,26 +1136,6 @@ function readRawBody(event, encoding = "utf8") {
   );
   const result = encoding ? promise.then((buff) => buff.toString(encoding)) : promise;
   return result;
-}
-async function readBody(event, options = {}) {
-  const request = event.node.req;
-  if (hasProp(request, ParsedBodySymbol)) {
-    return request[ParsedBodySymbol];
-  }
-  const contentType = request.headers["content-type"] || "";
-  const body = await readRawBody(event);
-  let parsed;
-  if (contentType === "application/json") {
-    parsed = _parseJSON(body, options.strict ?? true);
-  } else if (contentType.startsWith("application/x-www-form-urlencoded")) {
-    parsed = _parseURLEncodedBody(body);
-  } else if (contentType.startsWith("text/")) {
-    parsed = body;
-  } else {
-    parsed = _parseJSON(body, options.strict ?? false);
-  }
-  request[ParsedBodySymbol] = parsed;
-  return parsed;
 }
 function getRequestWebStream(event) {
   if (!PayloadMethods$1.includes(event.method)) {
@@ -1160,47 +1171,18 @@ function getRequestWebStream(event) {
     }
   });
 }
-function _parseJSON(body = "", strict) {
-  if (!body) {
-    return undefined;
-  }
-  try {
-    return destr(body, { strict });
-  } catch {
-    throw createError$1({
-      statusCode: 400,
-      statusMessage: "Bad Request",
-      message: "Invalid JSON body"
-    });
-  }
-}
-function _parseURLEncodedBody(body) {
-  const form = new URLSearchParams(body);
-  const parsedForm = /* @__PURE__ */ Object.create(null);
-  for (const [key, value] of form.entries()) {
-    if (hasProp(parsedForm, key)) {
-      if (!Array.isArray(parsedForm[key])) {
-        parsedForm[key] = [parsedForm[key]];
-      }
-      parsedForm[key].push(value);
-    } else {
-      parsedForm[key] = value;
-    }
-  }
-  return parsedForm;
-}
 
 function handleCacheHeaders(event, opts) {
   const cacheControls = ["public", ...opts.cacheControls || []];
   let cacheMatched = false;
-  if (opts.maxAge !== undefined) {
+  if (opts.maxAge !== void 0) {
     cacheControls.push(`max-age=${+opts.maxAge}`, `s-maxage=${+opts.maxAge}`);
   }
   if (opts.modifiedTime) {
     const modifiedTime = new Date(opts.modifiedTime);
     const ifModifiedSince = event.node.req.headers["if-modified-since"];
     event.node.res.setHeader("last-modified", modifiedTime.toUTCString());
-    if (ifModifiedSince && new Date(ifModifiedSince) >= opts.modifiedTime) {
+    if (ifModifiedSince && new Date(ifModifiedSince) >= modifiedTime) {
       cacheMatched = true;
     }
   }
@@ -1245,18 +1227,11 @@ function sanitizeStatusCode(statusCode, defaultStatusCode = 200) {
 }
 
 function getDistinctCookieKey(name, opts) {
-  return [
-    name,
-    opts.domain || "",
-    opts.path || "/",
-    Boolean(opts.secure),
-    Boolean(opts.httpOnly),
-    Boolean(opts.sameSite)
-  ].join(";");
+  return [name, opts.domain || "", opts.path || "/"].join(";");
 }
 
 function parseCookies(event) {
-  return parse$1(event.node.req.headers.cookie || "");
+  return parse(event.node.req.headers.cookie || "");
 }
 function getCookie(event, name) {
   return parseCookies(event)[name];
@@ -1543,7 +1518,7 @@ async function proxyRequest(event, target, opts = {}) {
       body = getRequestWebStream(event);
       duplex = "half";
     } else {
-      body = await readRawBody(event, false).catch(() => undefined);
+      body = await readRawBody(event, false).catch(() => void 0);
     }
   }
   const method = opts.fetchOptions?.method || event.method;
@@ -1623,7 +1598,7 @@ async function sendProxy(event, target, opts = {}) {
   if (opts.onResponse) {
     await opts.onResponse(event, response);
   }
-  if (response._data !== undefined) {
+  if (response._data !== void 0) {
     return response._data;
   }
   if (event.handled) {
@@ -1697,8 +1672,9 @@ function mergeHeaders$1(defaults, ...inputs) {
   }
   const merged = new Headers(defaults);
   for (const input of _inputs) {
-    for (const [key, value] of Object.entries(input)) {
-      if (value !== undefined) {
+    const entries = Array.isArray(input) ? input : typeof input.entries === "function" ? input.entries() : Object.entries(input);
+    for (const [key, value] of entries) {
+      if (value !== void 0) {
         merged.set(key, value);
       }
     }
@@ -1808,7 +1784,7 @@ function defineEventHandler(handler) {
   return _handler;
 }
 function _normalizeArray(input) {
-  return input ? Array.isArray(input) ? input : [input] : undefined;
+  return input ? Array.isArray(input) ? input : [input] : void 0;
 }
 async function _callHandler(event, handler, hooks) {
   if (hooks.onRequest) {
@@ -1833,15 +1809,6 @@ function isEventHandler(input) {
   return hasProp(input, "__is_handler__");
 }
 function toEventHandler(input, _, _route) {
-  if (!isEventHandler(input)) {
-    console.warn(
-      "[h3] Implicit event handler conversion is deprecated. Use `eventHandler()` or `fromNodeMiddleware()` to define event handlers.",
-      _route && _route !== "/" ? `
-     Route: ${_route}` : "",
-      `
-     Handler: ${input}`
-    );
-  }
   return input;
 }
 function defineLazyEventHandler(factory) {
@@ -1917,10 +1884,13 @@ function use(app, arg1, arg2, arg3) {
   return app;
 }
 function createAppEventHandler(stack, options) {
-  const spacing = options.debug ? 2 : undefined;
+  const spacing = options.debug ? 2 : void 0;
   return eventHandler(async (event) => {
     event.node.req.originalUrl = event.node.req.originalUrl || event.node.req.url || "/";
-    const _reqPath = event._path || event.node.req.url || "/";
+    const _rawReqUrl = event.node.req.url || "/";
+    const _reqPath = _decodePath(event._path || _rawReqUrl);
+    event._path = _reqPath;
+    const _needsRawUrl = _reqPath !== _rawReqUrl;
     let _layerPath;
     if (options.onRequest) {
       await options.onRequest(event);
@@ -1938,10 +1908,10 @@ function createAppEventHandler(stack, options) {
         continue;
       }
       event._path = _layerPath;
-      event.node.req.url = _layerPath;
+      event.node.req.url = _needsRawUrl ? layer.route.length > 1 ? _rawReqUrl.slice(layer.route.length) || "/" : _rawReqUrl : _layerPath;
       const val = await layer.handler(event);
-      const _body = val === undefined ? undefined : await val;
-      if (_body !== undefined) {
+      const _body = val === void 0 ? void 0 : await val;
+      if (_body !== void 0) {
         const _response = { body: _body };
         if (options.onBeforeResponse) {
           event._onBeforeResponseCalled = true;
@@ -1957,7 +1927,7 @@ function createAppEventHandler(stack, options) {
       if (event.handled) {
         if (options.onAfterResponse) {
           event._onAfterResponseCalled = true;
-          await options.onAfterResponse(event, undefined);
+          await options.onAfterResponse(event, void 0);
         }
         return;
       }
@@ -1970,7 +1940,7 @@ function createAppEventHandler(stack, options) {
     }
     if (options.onAfterResponse) {
       event._onAfterResponseCalled = true;
-      await options.onAfterResponse(event, undefined);
+      await options.onAfterResponse(event, void 0);
     }
   });
 }
@@ -1985,7 +1955,7 @@ function createResolver(stack) {
         continue;
       }
       _layerPath = path.slice(layer.route.length) || "/";
-      if (layer.match && !layer.match(_layerPath, undefined)) {
+      if (layer.match && !layer.match(_layerPath, void 0)) {
         continue;
       }
       let res = { route: layer.route, handler: layer.handler };
@@ -2012,7 +1982,7 @@ function normalizeLayer(input) {
   if (input.lazy) {
     handler = lazyEventHandler(handler);
   } else if (!isEventHandler(handler)) {
-    handler = toEventHandler(handler, undefined, input.route);
+    handler = toEventHandler(handler, void 0, input.route);
   }
   return {
     route: withoutTrailingSlash(input.route),
@@ -2051,7 +2021,7 @@ function handleHandlerResponse(event, val, jsonSpace) {
     return send(event, val, MIMES.html);
   }
   if (valType === "object" || valType === "boolean" || valType === "number") {
-    return send(event, JSON.stringify(val, undefined, jsonSpace), MIMES.json);
+    return send(event, JSON.stringify(val, void 0, jsonSpace), MIMES.json);
   }
   if (valType === "bigint") {
     return send(event, val.toString(), MIMES.json);
@@ -2069,6 +2039,13 @@ function cachedFn(fn) {
     }
     return cache;
   };
+}
+function _decodePath(url) {
+  const qIndex = url.indexOf("?");
+  const path = qIndex === -1 ? url : url.slice(0, qIndex);
+  const query = qIndex === -1 ? "" : url.slice(qIndex);
+  const decodedPath = path.includes("%25") ? decodePath(path.replace(/%25/g, "%2525")) : decodePath(path);
+  return decodedPath + query;
 }
 function websocketOptions(evResolver, appOptions) {
   return {
@@ -2109,7 +2086,7 @@ function createRouter(opts = {}) {
         addRoute(path, handler, m);
       }
     } else {
-      route.handlers[method] = toEventHandler(handler, undefined, path);
+      route.handlers[method] = toEventHandler(handler);
     }
     return router;
   };
@@ -2179,7 +2156,7 @@ function createRouter(opts = {}) {
     const params = match.matched.params || {};
     event.context.params = params;
     return Promise.resolve(match.handler(event)).then((res) => {
-      if (res === undefined && isPreemptive) {
+      if (res === void 0 && isPreemptive) {
         return null;
       }
       return res;
@@ -2443,7 +2420,7 @@ function createHooks() {
   return new Hookable();
 }
 
-const s$1=globalThis.Headers,i=globalThis.AbortController,l=globalThis.fetch||(()=>{throw new Error("[node-fetch-native] Failed to fetch: `globalThis.fetch` is not available!")});
+const s=globalThis.Headers,i=globalThis.AbortController,l=globalThis.fetch||(()=>{throw new Error("[node-fetch-native] Failed to fetch: `globalThis.fetch` is not available!")});
 
 class FetchError extends Error {
   constructor(message, opts) {
@@ -2511,6 +2488,9 @@ function isJSONSerializable(value) {
   if (value.buffer) {
     return false;
   }
+  if (value instanceof FormData || value instanceof URLSearchParams) {
+    return false;
+  }
   return value.constructor && value.constructor.name === "Object" || typeof value.toJSON === "function";
 }
 const textTypes = /* @__PURE__ */ new Set([
@@ -2527,6 +2507,9 @@ function detectResponseType(_contentType = "") {
   const contentType = _contentType.split(";").shift() || "";
   if (JSON_RE.test(contentType)) {
     return "json";
+  }
+  if (contentType === "text/event-stream") {
+    return "stream";
   }
   if (textTypes.has(contentType) || contentType.startsWith("text/")) {
     return "text";
@@ -2649,6 +2632,12 @@ function createFetch(globalOptions = {}) {
     }
     if (context.options.onRequest) {
       await callHooks(context, context.options.onRequest);
+      if (!(context.options.headers instanceof Headers)) {
+        context.options.headers = new Headers(
+          context.options.headers || {}
+          /* compat */
+        );
+      }
     }
     if (typeof context.request === "string") {
       if (context.options.baseURL) {
@@ -2667,9 +2656,13 @@ function createFetch(globalOptions = {}) {
     }
     if (context.options.body && isPayloadMethod(context.options.method)) {
       if (isJSONSerializable(context.options.body)) {
-        context.options.body = typeof context.options.body === "string" ? context.options.body : JSON.stringify(context.options.body);
-        context.options.headers = new Headers(context.options.headers || {});
-        if (!context.options.headers.has("content-type")) {
+        const contentType = context.options.headers.get("content-type");
+        if (typeof context.options.body !== "string") {
+          context.options.body = contentType === "application/x-www-form-urlencoded" ? new URLSearchParams(
+            context.options.body
+          ).toString() : JSON.stringify(context.options.body);
+        }
+        if (!contentType) {
           context.options.headers.set("content-type", "application/json");
         }
         if (!context.options.headers.has("accept")) {
@@ -2780,8 +2773,8 @@ function createNodeFetch() {
     return l;
   }
   const agentOptions = { keepAlive: true };
-  const httpAgent = new ft.Agent(agentOptions);
-  const httpsAgent = new Qa.Agent(agentOptions);
+  const httpAgent = new http.Agent(agentOptions);
+  const httpsAgent = new https.Agent(agentOptions);
   const nodeFetchOptions = {
     agent(parsedURL) {
       return parsedURL.protocol === "http:" ? httpAgent : httpsAgent;
@@ -2792,9 +2785,10 @@ function createNodeFetch() {
   };
 }
 const fetch = globalThis.fetch ? (...args) => globalThis.fetch(...args) : createNodeFetch();
-const Headers$1 = globalThis.Headers || s$1;
+const Headers$1 = globalThis.Headers || s;
 const AbortController = globalThis.AbortController || i;
-createFetch({ fetch, Headers: Headers$1, AbortController });
+const ofetch = createFetch({ fetch, Headers: Headers$1, AbortController });
+const $fetch = ofetch;
 
 function wrapToPromise(value) {
   if (!value || typeof value.then !== "function") {
@@ -2881,19 +2875,56 @@ const storageKeyProperties = [
   "mount",
   "unmount"
 ];
+const nonItemKeyProperties = /* @__PURE__ */ new Set([
+  "getKeys",
+  "clear",
+  "mount",
+  "unmount"
+]);
 function prefixStorage(storage, base) {
+  if (base?.includes("?")) {
+    throw new Error(`[unstorage] Invalid base: ${JSON.stringify(base)}`);
+  }
   base = normalizeBaseKey(base);
   if (!base) {
     return storage;
   }
+  const itemKey = (key) => {
+    if (!normalizeKey$1(key)) {
+      throw new Error(`[unstorage] Invalid key: ${JSON.stringify(key)}`);
+    }
+    return base + key;
+  };
   const nsStorage = { ...storage };
   for (const property of storageKeyProperties) {
-    nsStorage[property] = (key = "", ...args) => (
+    nsStorage[property] = nonItemKeyProperties.has(property) ? (key = "", ...args) => (
       // @ts-ignore
       storage[property](base + key, ...args)
+    ) : async (key = "", ...args) => (
+      // @ts-ignore
+      storage[property](itemKey(key), ...args)
     );
   }
   nsStorage.getKeys = (key = "", ...arguments_) => storage.getKeys(base + key, ...arguments_).then((keys) => keys.map((key2) => key2.slice(base.length)));
+  nsStorage.keys = nsStorage.getKeys;
+  nsStorage.getItems = async (items, commonOptions) => {
+    const prefixedItems = items.map(
+      (item) => typeof item === "string" ? itemKey(item) : { ...item, key: itemKey(item.key) }
+    );
+    const results = await storage.getItems(prefixedItems, commonOptions);
+    return results.map((entry) => ({
+      key: entry.key.slice(base.length),
+      value: entry.value
+    }));
+  };
+  nsStorage.setItems = async (items, commonOptions) => {
+    const prefixedItems = items.map((item) => ({
+      key: itemKey(item.key),
+      value: item.value,
+      options: item.options
+    }));
+    return storage.setItems(prefixedItems, commonOptions);
+  };
   return nsStorage;
 }
 function normalizeKey$1(key) {
@@ -2901,6 +2932,9 @@ function normalizeKey$1(key) {
     return "";
   }
   return key.split("?")[0]?.replace(/[/\\]/g, ":").replace(/:+/g, ":").replace(/^:|:$/g, "") || "";
+}
+function hasDotSegment(key) {
+  return key.split(":").some((segment) => segment === "." || segment === "..");
 }
 function joinKeys(...keys) {
   return normalizeKey$1(keys.join(":"));
@@ -2976,6 +3010,20 @@ function createStorage(options = {}) {
     watchListeners: [],
     unwatch: {}
   };
+  const normalizeItemKey = (key) => {
+    const normalizedKey = normalizeKey$1(key);
+    if (!normalizedKey || hasDotSegment(normalizedKey)) {
+      throw new Error(`[unstorage] Invalid key: ${JSON.stringify(key)}`);
+    }
+    return normalizedKey;
+  };
+  const normalizeBase = (base) => {
+    const normalizedBase = normalizeBaseKey(base);
+    if (hasDotSegment(normalizedBase)) {
+      throw new Error(`[unstorage] Invalid base: ${JSON.stringify(base)}`);
+    }
+    return normalizedBase;
+  };
   const getMount = (key) => {
     for (const base of context.mountpoints) {
       if (key.startsWith(base)) {
@@ -3049,7 +3097,7 @@ function createStorage(options = {}) {
     };
     for (const item of items) {
       const isStringItem = typeof item === "string";
-      const key = normalizeKey$1(isStringItem ? item : item.key);
+      const key = normalizeItemKey(isStringItem ? item : item.key);
       const value = isStringItem ? void 0 : item.value;
       const options2 = isStringItem || !item.options ? commonOptions : { ...commonOptions, ...item.options };
       const mount = getMount(key);
@@ -3066,19 +3114,19 @@ function createStorage(options = {}) {
   };
   const storage = {
     // Item
-    hasItem(key, opts = {}) {
-      key = normalizeKey$1(key);
+    async hasItem(key, opts = {}) {
+      key = normalizeItemKey(key);
       const { relativeKey, driver } = getMount(key);
       return asyncCall(driver.hasItem, relativeKey, opts);
     },
-    getItem(key, opts = {}) {
-      key = normalizeKey$1(key);
+    async getItem(key, opts = {}) {
+      key = normalizeItemKey(key);
       const { relativeKey, driver } = getMount(key);
       return asyncCall(driver.getItem, relativeKey, opts).then(
         (value) => destr(value)
       );
     },
-    getItems(items, commonOptions = {}) {
+    async getItems(items, commonOptions = {}) {
       return runBatch(items, commonOptions, (batch) => {
         if (batch.driver.getItems) {
           return asyncCall(
@@ -3109,8 +3157,8 @@ function createStorage(options = {}) {
         );
       });
     },
-    getItemRaw(key, opts = {}) {
-      key = normalizeKey$1(key);
+    async getItemRaw(key, opts = {}) {
+      key = normalizeItemKey(key);
       const { relativeKey, driver } = getMount(key);
       if (driver.getItemRaw) {
         return asyncCall(driver.getItemRaw, relativeKey, opts);
@@ -3123,7 +3171,7 @@ function createStorage(options = {}) {
       if (value === void 0) {
         return storage.removeItem(key);
       }
-      key = normalizeKey$1(key);
+      key = normalizeItemKey(key);
       const { relativeKey, driver } = getMount(key);
       if (!driver.setItem) {
         return;
@@ -3165,7 +3213,7 @@ function createStorage(options = {}) {
       if (value === void 0) {
         return storage.removeItem(key, opts);
       }
-      key = normalizeKey$1(key);
+      key = normalizeItemKey(key);
       const { relativeKey, driver } = getMount(key);
       if (driver.setItemRaw) {
         await asyncCall(driver.setItemRaw, relativeKey, value, opts);
@@ -3182,7 +3230,7 @@ function createStorage(options = {}) {
       if (typeof opts === "boolean") {
         opts = { removeMeta: opts };
       }
-      key = normalizeKey$1(key);
+      key = normalizeItemKey(key);
       const { relativeKey, driver } = getMount(key);
       if (!driver.removeItem) {
         return;
@@ -3200,7 +3248,7 @@ function createStorage(options = {}) {
       if (typeof opts === "boolean") {
         opts = { nativeOnly: opts };
       }
-      key = normalizeKey$1(key);
+      key = normalizeItemKey(key);
       const { relativeKey, driver } = getMount(key);
       const meta = /* @__PURE__ */ Object.create(null);
       if (driver.getMeta) {
@@ -3224,15 +3272,15 @@ function createStorage(options = {}) {
       }
       return meta;
     },
-    setMeta(key, value, opts = {}) {
-      return this.setItem(key + "$", value, opts);
+    async setMeta(key, value, opts = {}) {
+      return this.setItem(normalizeItemKey(key) + "$", value, opts);
     },
-    removeMeta(key, opts = {}) {
-      return this.removeItem(key + "$", opts);
+    async removeMeta(key, opts = {}) {
+      return this.removeItem(normalizeItemKey(key) + "$", opts);
     },
     // Keys
     async getKeys(base, opts = {}) {
-      base = normalizeBaseKey(base);
+      base = normalizeBase(base);
       const mounts = getMounts(base, true);
       let maskedMounts = [];
       const allKeys = [];
@@ -3264,7 +3312,7 @@ function createStorage(options = {}) {
     },
     // Utils
     async clear(base, opts = {}) {
-      base = normalizeBaseKey(base);
+      base = normalizeBase(base);
       await Promise.all(
         getMounts(base, false).map(async (m) => {
           if (m.driver.clear) {
@@ -3302,7 +3350,7 @@ function createStorage(options = {}) {
     },
     // Mount
     mount(base, driver) {
-      base = normalizeBaseKey(base);
+      base = normalizeBase(base);
       if (base && context.mounts[base]) {
         throw new Error(`already mounted at ${base}`);
       }
@@ -3429,7 +3477,7 @@ async function writeFile(path, data, encoding) {
   return promises.writeFile(path, data, encoding);
 }
 function readFile(path, encoding) {
-  return promises.readFile(path, encoding).catch(ignoreNotfound);
+  return promises.readFile(path, encoding ?? null).catch(ignoreNotfound);
 }
 function unlink(path) {
   return promises.unlink(path).catch(ignoreNotfound);
@@ -3561,19 +3609,170 @@ function useStorage(base = "") {
   return base ? prefixStorage(storage, base) : storage;
 }
 
-function serialize$1(o){return typeof o=="string"?`'${o}'`:new c().serialize(o)}const c=/*@__PURE__*/function(){class o{#t=new Map;compare(t,r){const e=typeof t,n=typeof r;return e==="string"&&n==="string"?t.localeCompare(r):e==="number"&&n==="number"?t-r:String.prototype.localeCompare.call(this.serialize(t,true),this.serialize(r,true))}serialize(t,r){if(t===null)return "null";switch(typeof t){case "string":return r?t:`'${t}'`;case "bigint":return `${t}n`;case "object":return this.$object(t);case "function":return this.$function(t)}return String(t)}serializeObject(t){const r=Object.prototype.toString.call(t);if(r!=="[object Object]")return this.serializeBuiltInType(r.length<10?`unknown:${r}`:r.slice(8,-1),t);const e=t.constructor,n=e===Object||e===void 0?"":e.name;if(n!==""&&globalThis[n]===e)return this.serializeBuiltInType(n,t);if(typeof t.toJSON=="function"){const i=t.toJSON();return n+(i!==null&&typeof i=="object"?this.$object(i):`(${this.serialize(i)})`)}return this.serializeObjectEntries(n,Object.entries(t))}serializeBuiltInType(t,r){const e=this["$"+t];if(e)return e.call(this,r);if(typeof r?.entries=="function")return this.serializeObjectEntries(t,r.entries());throw new Error(`Cannot serialize ${t}`)}serializeObjectEntries(t,r){const e=Array.from(r).sort((i,a)=>this.compare(i[0],a[0]));let n=`${t}{`;for(let i=0;i<e.length;i++){const[a,l]=e[i];n+=`${this.serialize(a,true)}:${this.serialize(l)}`,i<e.length-1&&(n+=",");}return n+"}"}$object(t){let r=this.#t.get(t);return r===void 0&&(this.#t.set(t,`#${this.#t.size}`),r=this.serializeObject(t),this.#t.set(t,r)),r}$function(t){const r=Function.prototype.toString.call(t);return r.slice(-15)==="[native code] }"?`${t.name||""}()[native]`:`${t.name}(${t.length})${r.replace(/\s*\n\s*/g,"")}`}$Array(t){let r="[";for(let e=0;e<t.length;e++)r+=this.serialize(t[e]),e<t.length-1&&(r+=",");return r+"]"}$Date(t){try{return `Date(${t.toISOString()})`}catch{return "Date(null)"}}$ArrayBuffer(t){return `ArrayBuffer[${new Uint8Array(t).join(",")}]`}$Set(t){return `Set${this.$Array(Array.from(t).sort((r,e)=>this.compare(r,e)))}`}$Map(t){return this.serializeObjectEntries("Map",t.entries())}}for(const s of ["Error","RegExp","URL"])o.prototype["$"+s]=function(t){return `${s}(${t})`};for(const s of ["Int8Array","Uint8Array","Uint8ClampedArray","Int16Array","Uint16Array","Int32Array","Uint32Array","Float32Array","Float64Array"])o.prototype["$"+s]=function(t){return `${s}[${t.join(",")}]`};for(const s of ["BigInt64Array","BigUint64Array"])o.prototype["$"+s]=function(t){return `${s}[${t.join("n,")}${t.length>0?"n":""}]`};return o}();
-
+function serialize$1(input) {
+	if (typeof input === "string") return `'${input}'`;
+	return new Serializer().serialize(input);
+}
+const asciiOrder = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789abcdefghijklmnopqrstuvwxyz";
+const asciiWeights = /*@__PURE__*/ (function() {
+	const weights = /* @__PURE__ */ new Uint8Array(128);
+	for (let i = 0; i < 69; i++) weights[asciiOrder.charCodeAt(i)] = i + 1;
+	for (let code = 65; code <= 90; code++) weights[code] = weights[code + 32];
+	return weights;
+})();
+function compareStrings(a, b) {
+	if (a === b) return 0;
+	const length = Math.min(a.length, b.length);
+	let tieBreaker = 0;
+	for (let i = 0; i < length; i++) {
+		const codeA = a.charCodeAt(i);
+		const codeB = b.charCodeAt(i);
+		if (codeA === codeB) continue;
+		const weightA = codeA < 128 && asciiWeights[codeA] ? asciiWeights[codeA] : codeA + 128;
+		const weightB = codeB < 128 && asciiWeights[codeB] ? asciiWeights[codeB] : codeB + 128;
+		if (weightA !== weightB) return weightA < weightB ? -1 : 1;
+		if (tieBreaker === 0) tieBreaker = codeA > codeB ? -1 : 1;
+	}
+	if (a.length !== b.length) return a.length < b.length ? -1 : 1;
+	return tieBreaker;
+}
+const Serializer = /*@__PURE__*/ (function() {
+	class Serializer {
+		#context = /* @__PURE__ */ new Map();
+		compare(a, b) {
+			const typeA = typeof a;
+			const typeB = typeof b;
+			if (typeA === "string" && typeB === "string") return compareStrings(a, b);
+			if (typeA === "number" && typeB === "number") return a - b;
+			return compareStrings(this.serialize(a, true), this.serialize(b, true));
+		}
+		serialize(value, noQuotes) {
+			if (value === null) return "null";
+			switch (typeof value) {
+				case "string": return noQuotes ? value : `'${value}'`;
+				case "bigint": return `${value}n`;
+				case "object": return this.$object(value);
+				case "function": return this.$function(value);
+			}
+			return String(value);
+		}
+		serializeObject(object) {
+			const objString = Object.prototype.toString.call(object);
+			if (objString !== "[object Object]") return this.serializeBuiltInType(objString.length < 10 ? `unknown:${objString}` : objString.slice(8, -1), object);
+			const constructor = object.constructor;
+			const objName = constructor === Object || constructor === void 0 ? "" : constructor.name;
+			if (objName !== "" && globalThis[objName] === constructor) return this.serializeBuiltInType(objName, object);
+			if ("toJSON" in object && typeof object.toJSON === "function") {
+				const json = object.toJSON();
+				return objName + (json !== null && typeof json === "object" ? this.$object(json) : `(${this.serialize(json)})`);
+			}
+			const keys = Object.keys(object).sort(compareStrings);
+			let content = `${objName}{`;
+			for (let i = 0; i < keys.length; i++) {
+				const key = keys[i];
+				content += `${key}:${this.serialize(object[key])}`;
+				if (i < keys.length - 1) content += ",";
+			}
+			return content + "}";
+		}
+		serializeBuiltInType(type, object) {
+			const handler = this["$" + type];
+			if (handler) return handler.call(this, object);
+			if (typeof object.entries === "function") return this.serializeObjectEntries(type, object.entries());
+			throw new Error(`Cannot serialize ${type}`);
+		}
+		serializeObjectEntries(type, entries) {
+			const sortedEntries = Array.from(entries).sort((a, b) => this.compare(a[0], b[0]));
+			let content = `${type}{`;
+			for (let i = 0; i < sortedEntries.length; i++) {
+				const [key, value] = sortedEntries[i];
+				content += `${this.serialize(key, true)}:${this.serialize(value)}`;
+				if (i < sortedEntries.length - 1) content += ",";
+			}
+			return content + "}";
+		}
+		$object(object) {
+			let content = this.#context.get(object);
+			if (content === void 0) {
+				this.#context.set(object, `#${this.#context.size}`);
+				content = this.serializeObject(object);
+				this.#context.set(object, content);
+			}
+			return content;
+		}
+		$function(fn) {
+			const fnStr = Function.prototype.toString.call(fn);
+			if (fnStr.slice(-15) === "[native code] }") return `${fn.name || ""}()[native]`;
+			return `${fn.name}(${fn.length})${fnStr.replace(/\s*\n\s*/g, "")}`;
+		}
+		$Array(arr) {
+			let content = "[";
+			for (let i = 0; i < arr.length; i++) {
+				content += this.serialize(arr[i]);
+				if (i < arr.length - 1) content += ",";
+			}
+			return content + "]";
+		}
+		$Date(date) {
+			try {
+				return `Date(${date.toISOString()})`;
+			} catch {
+				return `Date(null)`;
+			}
+		}
+		$ArrayBuffer(arr) {
+			return `ArrayBuffer[${new Uint8Array(arr).join(",")}]`;
+		}
+		$Set(set) {
+			return `Set${this.$Array(Array.from(set).sort((a, b) => this.compare(a, b)))}`;
+		}
+		$Map(map) {
+			return this.serializeObjectEntries("Map", map.entries());
+		}
+	}
+	for (const type of [
+		"Error",
+		"RegExp",
+		"URL"
+	]) Serializer.prototype["$" + type] = function(val) {
+		return `${type}(${val})`;
+	};
+	for (const type of [
+		"Int8Array",
+		"Uint8Array",
+		"Uint8ClampedArray",
+		"Int16Array",
+		"Uint16Array",
+		"Int32Array",
+		"Uint32Array",
+		"Float32Array",
+		"Float64Array"
+	]) Serializer.prototype["$" + type] = function(arr) {
+		return `${type}[${arr.join(",")}]`;
+	};
+	for (const type of ["BigInt64Array", "BigUint64Array"]) Serializer.prototype["$" + type] = function(arr) {
+		return `${type}[${arr.join("n,")}${arr.length > 0 ? "n" : ""}]`;
+	};
+	return Serializer;
+})();
 function isEqual(object1, object2) {
-  if (object1 === object2) {
-    return true;
-  }
-  if (serialize$1(object1) === serialize$1(object2)) {
-    return true;
-  }
-  return false;
+	if (object1 === object2) return true;
+	if (serialize$1(object1) === serialize$1(object2)) return true;
+	return false;
 }
 
-const e=globalThis.process?.getBuiltinModule?.("crypto")?.hash,r="sha256",s="base64url";function digest(t){if(e)return e(r,t,s);const o=createHash(r).update(t);return globalThis.process?.versions?.webcontainer?o.digest().toString(s):o.digest(s)}
+const fastHash = /*@__PURE__*/ (() => globalThis.process?.getBuiltinModule?.("crypto")?.hash)();
+const algorithm = "sha256";
+const encoding = "base64url";
+function digest(data) {
+	if (fastHash) return fastHash(algorithm, data, encoding);
+	const h = createHash(algorithm).update(data);
+	return globalThis.process?.versions?.webcontainer ? h.digest().toString(encoding) : h.digest(encoding);
+}
+
+function hash$1(input) {
+	return digest(serialize$1(input));
+}
 
 const Hasher = /* @__PURE__ */ (() => {
   class Hasher2 {
@@ -3766,9 +3965,11 @@ function defaultCacheOptions() {
     maxAge: 1
   };
 }
+const MAX_WRITE_HOLD_MS = 3e4;
 function defineCachedFunction(fn, opts = {}) {
   opts = { ...defaultCacheOptions(), ...opts };
   const pending = {};
+  const heldUntil = /* @__PURE__ */ new WeakMap();
   const group = opts.group || "nitro/functions";
   const name = opts.name || fn.name || "_";
   const integrity = opts.integrity || hash([fn, opts]);
@@ -3791,7 +3992,11 @@ function defineCachedFunction(fn, opts = {}) {
     }
     const expired = shouldInvalidateCache || entry.integrity !== integrity || ttl && Date.now() - (entry.mtime || 0) > ttl || validate(entry) === false;
     const _resolve = async () => {
-      const isPending = pending[key];
+      let isPending = pending[key];
+      if (isPending && heldUntil.has(isPending) && (shouldInvalidateCache || Date.now() > heldUntil.get(isPending))) {
+        delete pending[key];
+        isPending = void 0;
+      }
       if (!isPending) {
         if (entry.value !== void 0 && (opts.staleMaxAge || 0) >= 0 && opts.swr === false) {
           entry.value = void 0;
@@ -3799,31 +4004,61 @@ function defineCachedFunction(fn, opts = {}) {
           entry.mtime = void 0;
           entry.expires = void 0;
         }
-        pending[key] = Promise.resolve(resolver());
+        pending[key] = (async () => resolver())();
       }
+      const current = pending[key];
+      const release = () => {
+        if (pending[key] === current) {
+          delete pending[key];
+        }
+      };
       try {
-        entry.value = await pending[key];
+        entry.value = await current;
       } catch (error) {
         if (!isPending) {
-          delete pending[key];
+          release();
         }
         throw error;
       }
       if (!isPending) {
-        entry.mtime = Date.now();
-        entry.integrity = integrity;
-        delete pending[key];
-        if (validate(entry) !== false) {
-          let setOpts;
-          if (opts.maxAge && !opts.swr) {
-            setOpts = { ttl: opts.maxAge };
+        let isWriting = false;
+        try {
+          entry.mtime = Date.now();
+          entry.integrity = integrity;
+          if (validate(entry) === false) {
+            if (opts._removeStaleOnInvalid?.(entry)) {
+              const promise = useStorage().removeItem(cacheKey).catch((error) => {
+                console.error(`[cache] Cache remove error.`, error);
+                useNitroApp().captureError(error, {
+                  event,
+                  tags: ["cache"]
+                });
+              });
+              if (event?.waitUntil) {
+                event.waitUntil(promise);
+              }
+            }
+          } else {
+            heldUntil.set(
+              current,
+              entry.mtime + Math.min(MAX_WRITE_HOLD_MS, ttl || Infinity)
+            );
+            let setOpts;
+            if (opts.maxAge && !opts.swr) {
+              setOpts = { ttl: opts.maxAge };
+            }
+            const promise = useStorage().setItem(cacheKey, entry, setOpts).catch((error) => {
+              console.error(`[cache] Cache write error.`, error);
+              useNitroApp().captureError(error, { event, tags: ["cache"] });
+            }).finally(release);
+            isWriting = true;
+            if (event?.waitUntil) {
+              event.waitUntil(promise);
+            }
           }
-          const promise = useStorage().setItem(cacheKey, entry, setOpts).catch((error) => {
-            console.error(`[cache] Cache write error.`, error);
-            useNitroApp().captureError(error, { event, tags: ["cache"] });
-          });
-          if (event?.waitUntil) {
-            event.waitUntil(promise);
+        } finally {
+          if (!isWriting) {
+            release();
           }
         }
       }
@@ -3877,9 +4112,10 @@ function defineCachedEventHandler(handler, opts = defaultCacheOptions()) {
   const _opts = {
     ...opts,
     getKey: async (event) => {
+      const _methodSuffix = event.method === "HEAD" ? ":HEAD" : "";
       const customKey = await opts.getKey?.(event);
       if (customKey) {
-        return escapeKey(customKey);
+        return escapeKey(customKey) + _methodSuffix;
       }
       const _path = event.node.req.originalUrl || event.node.req.url || event.path;
       let _pathname;
@@ -3890,7 +4126,7 @@ function defineCachedEventHandler(handler, opts = defaultCacheOptions()) {
       }
       const _hashedPath = `${_pathname}.${hash(_path)}`;
       const _headers = variableHeaderNames.map((header) => [header, event.node.req.headers[header]]).map(([name, value]) => `${escapeKey(name)}.${hash(value)}`);
-      return [_hashedPath, ..._headers].join(":");
+      return [_hashedPath, ..._headers].join(":") + _methodSuffix;
     },
     validate: (entry) => {
       if (!entry.value) {
@@ -3905,152 +4141,172 @@ function defineCachedEventHandler(handler, opts = defaultCacheOptions()) {
       if (entry.value.headers.etag === "undefined" || entry.value.headers["last-modified"] === "undefined") {
         return false;
       }
+      if (!isCacheableResponse(entry.value.headers, variableHeaderNames)) {
+        return false;
+      }
       return true;
     },
+    _removeStaleOnInvalid: (entry) => !!entry.value && !isCacheableResponse(entry.value.headers, variableHeaderNames),
     group: opts.group || "nitro/handlers",
     integrity: opts.integrity || hash([handler, opts])
   };
+  const _resolveResponse = async (incomingEvent) => {
+    const variableHeaders = {};
+    for (const header of variableHeaderNames) {
+      const value = incomingEvent.node.req.headers[header];
+      if (value !== void 0) {
+        variableHeaders[header] = value;
+      }
+    }
+    const reqProxy = cloneWithProxy(incomingEvent.node.req, {
+      headers: variableHeaders
+    });
+    const resHeaders = {};
+    let _resSendBody;
+    const resProxy = cloneWithProxy(incomingEvent.node.res, {
+      statusCode: 200,
+      writableEnded: false,
+      writableFinished: false,
+      headersSent: false,
+      closed: false,
+      getHeader(name) {
+        return resHeaders[name];
+      },
+      setHeader(name, value) {
+        resHeaders[name] = value;
+        return this;
+      },
+      getHeaderNames() {
+        return Object.keys(resHeaders);
+      },
+      hasHeader(name) {
+        return name in resHeaders;
+      },
+      removeHeader(name) {
+        delete resHeaders[name];
+      },
+      appendHeader(name, value) {
+        const values = [resHeaders[name], value].flat().filter((v) => v !== void 0).map(String);
+        resHeaders[name] = values.length === 1 ? values[0] : values;
+        return this;
+      },
+      getHeaders() {
+        return resHeaders;
+      },
+      end(chunk, arg2, arg3) {
+        if (typeof chunk === "string") {
+          _resSendBody = chunk;
+        }
+        if (typeof arg2 === "function") {
+          arg2();
+        }
+        if (typeof arg3 === "function") {
+          arg3();
+        }
+        return this;
+      },
+      write(chunk, arg2, arg3) {
+        if (typeof chunk === "string") {
+          _resSendBody = chunk;
+        }
+        if (typeof arg2 === "function") {
+          arg2(void 0);
+        }
+        if (typeof arg3 === "function") {
+          arg3();
+        }
+        return true;
+      },
+      writeHead(statusCode, headers2) {
+        this.statusCode = statusCode;
+        if (headers2) {
+          if (Array.isArray(headers2) || typeof headers2 === "string") {
+            throw new TypeError("Raw headers  is not supported.");
+          }
+          for (const header in headers2) {
+            const value = headers2[header];
+            if (value !== void 0) {
+              this.setHeader(header, value);
+            }
+          }
+        }
+        return this;
+      }
+    });
+    const event = createEvent(reqProxy, resProxy);
+    event._path = incomingEvent._path;
+    event.fetch = (url, fetchOptions) => fetchWithEvent(event, url, fetchOptions, {
+      fetch: useNitroApp().localFetch
+    });
+    event.$fetch = (url, fetchOptions) => fetchWithEvent(event, url, fetchOptions, {
+      fetch: globalThis.$fetch
+    });
+    event.waitUntil = incomingEvent.waitUntil;
+    event.context = incomingEvent.context;
+    event.context.cache = {
+      options: _opts
+    };
+    const body = await handler(event) || _resSendBody;
+    const headers = event.node.res.getHeaders();
+    headers.etag = String(headers.Etag || headers.etag || `W/"${hash(body)}"`);
+    headers["last-modified"] = String(
+      headers["Last-Modified"] || headers["last-modified"] || (/* @__PURE__ */ new Date()).toUTCString()
+    );
+    const cacheControl = [];
+    if (!isCacheableResponse(headers, variableHeaderNames)) ; else if (opts.swr) {
+      if (opts.maxAge) {
+        cacheControl.push(`s-maxage=${opts.maxAge}`);
+      }
+      if (opts.staleMaxAge) {
+        cacheControl.push(`stale-while-revalidate=${opts.staleMaxAge}`);
+      } else {
+        cacheControl.push("stale-while-revalidate");
+      }
+    } else if (opts.maxAge) {
+      cacheControl.push(`max-age=${opts.maxAge}`);
+    }
+    if (cacheControl.length > 0) {
+      headers["cache-control"] = cacheControl.join(", ");
+    }
+    const cacheEntry = {
+      code: event.node.res.statusCode,
+      headers,
+      body
+    };
+    responseOrigins.set(cacheEntry, incomingEvent);
+    return cacheEntry;
+  };
   const _cachedHandler = cachedFunction(
-    async (incomingEvent) => {
-      const variableHeaders = {};
-      for (const header of variableHeaderNames) {
-        const value = incomingEvent.node.req.headers[header];
-        if (value !== void 0) {
-          variableHeaders[header] = value;
-        }
-      }
-      const reqProxy = cloneWithProxy(incomingEvent.node.req, {
-        headers: variableHeaders
-      });
-      const resHeaders = {};
-      let _resSendBody;
-      const resProxy = cloneWithProxy(incomingEvent.node.res, {
-        statusCode: 200,
-        writableEnded: false,
-        writableFinished: false,
-        headersSent: false,
-        closed: false,
-        getHeader(name) {
-          return resHeaders[name];
-        },
-        setHeader(name, value) {
-          resHeaders[name] = value;
-          return this;
-        },
-        getHeaderNames() {
-          return Object.keys(resHeaders);
-        },
-        hasHeader(name) {
-          return name in resHeaders;
-        },
-        removeHeader(name) {
-          delete resHeaders[name];
-        },
-        getHeaders() {
-          return resHeaders;
-        },
-        end(chunk, arg2, arg3) {
-          if (typeof chunk === "string") {
-            _resSendBody = chunk;
-          }
-          if (typeof arg2 === "function") {
-            arg2();
-          }
-          if (typeof arg3 === "function") {
-            arg3();
-          }
-          return this;
-        },
-        write(chunk, arg2, arg3) {
-          if (typeof chunk === "string") {
-            _resSendBody = chunk;
-          }
-          if (typeof arg2 === "function") {
-            arg2(void 0);
-          }
-          if (typeof arg3 === "function") {
-            arg3();
-          }
-          return true;
-        },
-        writeHead(statusCode, headers2) {
-          this.statusCode = statusCode;
-          if (headers2) {
-            if (Array.isArray(headers2) || typeof headers2 === "string") {
-              throw new TypeError("Raw headers  is not supported.");
-            }
-            for (const header in headers2) {
-              const value = headers2[header];
-              if (value !== void 0) {
-                this.setHeader(
-                  header,
-                  value
-                );
-              }
-            }
-          }
-          return this;
-        }
-      });
-      const event = createEvent(reqProxy, resProxy);
-      event.fetch = (url, fetchOptions) => fetchWithEvent(event, url, fetchOptions, {
-        fetch: useNitroApp().localFetch
-      });
-      event.$fetch = (url, fetchOptions) => fetchWithEvent(event, url, fetchOptions, {
-        fetch: globalThis.$fetch
-      });
-      event.waitUntil = incomingEvent.waitUntil;
-      event.context = incomingEvent.context;
-      event.context.cache = {
-        options: _opts
-      };
-      const body = await handler(event) || _resSendBody;
-      const headers = event.node.res.getHeaders();
-      headers.etag = String(
-        headers.Etag || headers.etag || `W/"${hash(body)}"`
-      );
-      headers["last-modified"] = String(
-        headers["Last-Modified"] || headers["last-modified"] || (/* @__PURE__ */ new Date()).toUTCString()
-      );
-      const cacheControl = [];
-      if (opts.swr) {
-        if (opts.maxAge) {
-          cacheControl.push(`s-maxage=${opts.maxAge}`);
-        }
-        if (opts.staleMaxAge) {
-          cacheControl.push(`stale-while-revalidate=${opts.staleMaxAge}`);
-        } else {
-          cacheControl.push("stale-while-revalidate");
-        }
-      } else if (opts.maxAge) {
-        cacheControl.push(`max-age=${opts.maxAge}`);
-      }
-      if (cacheControl.length > 0) {
-        headers["cache-control"] = cacheControl.join(", ");
-      }
-      const cacheEntry = {
-        code: event.node.res.statusCode,
-        headers,
-        body
-      };
-      return cacheEntry;
-    },
+    // Anonymous wrapper keeps the default cache name (`fn.name` fallback) unchanged
+    (event) => _resolveResponse(event),
     _opts
   );
   return defineEventHandler(async (event) => {
+    if (event.method !== "GET" && event.method !== "HEAD" || event.node.req.headers.range !== void 0) {
+      return handler(event);
+    }
     if (opts.headersOnly) {
       if (handleCacheHeaders(event, { maxAge: opts.maxAge })) {
         return;
       }
       return handler(event);
     }
-    const response = await _cachedHandler(
+    let response = await _cachedHandler(
       event
     );
+    let isCacheable = isCacheableResponse(
+      response.headers,
+      variableHeaderNames
+    );
+    if (!isCacheable && responseOrigins.get(response) !== event) {
+      response = await _resolveResponse(event);
+      isCacheable = isCacheableResponse(response.headers, variableHeaderNames);
+    }
     if (event.node.res.headersSent || event.node.res.writableEnded) {
       return response.body;
     }
-    if (handleCacheHeaders(event, {
+    const isOrigin = responseOrigins.get(response) === event;
+    if (isCacheable && handleCacheHeaders(event, {
       modifiedTime: new Date(response.headers["last-modified"]),
       etag: response.headers.etag,
       maxAge: opts.maxAge
@@ -4060,11 +4316,13 @@ function defineCachedEventHandler(handler, opts = defaultCacheOptions()) {
     event.node.res.statusCode = response.code;
     for (const name in response.headers) {
       const value = response.headers[name];
-      if (name === "set-cookie") {
-        event.node.res.appendHeader(
-          name,
-          splitCookiesString(value)
-        );
+      if (name.toLowerCase() === "set-cookie") {
+        if (isOrigin && value !== void 0) {
+          event.node.res.appendHeader(
+            name,
+            splitCookiesString(value)
+          );
+        }
       } else {
         if (value !== void 0) {
           event.node.res.setHeader(name, value);
@@ -4073,6 +4331,42 @@ function defineCachedEventHandler(handler, opts = defaultCacheOptions()) {
     }
     return response.body;
   });
+}
+const responseOrigins = /* @__PURE__ */ new WeakMap();
+function getHeaderValue(headers, name) {
+  const values = [];
+  for (const key in headers) {
+    if (key.toLowerCase() === name) {
+      const value = headers[key];
+      if (value !== void 0) {
+        values.push(Array.isArray(value) ? value.join(", ") : String(value));
+      }
+    }
+  }
+  return values.length > 0 ? values.join(", ") : void 0;
+}
+const VARY_IGNORED_HEADERS = /* @__PURE__ */ new Set(["accept-encoding"]);
+function isCacheableResponse(headers, variableHeaderNames) {
+  if (getHeaderValue(headers, "set-cookie") !== void 0) {
+    return false;
+  }
+  const cacheControl = getHeaderValue(headers, "cache-control");
+  if (cacheControl && /(?:^|[\s,])(?:private|no-store|no-cache)(?:$|[\s,=])/i.test(cacheControl)) {
+    return false;
+  }
+  const vary = getHeaderValue(headers, "vary");
+  if (vary) {
+    for (const _name of vary.split(",")) {
+      const name = _name.trim().toLowerCase();
+      if (!name || VARY_IGNORED_HEADERS.has(name)) {
+        continue;
+      }
+      if (name === "*" || !variableHeaderNames.includes(name)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 function cloneWithProxy(obj, overrides) {
   return new Proxy(obj, {
@@ -4238,8 +4532,20 @@ function snakeCase(str) {
   return kebabCase(str || "", "_");
 }
 
+const envKeys = /* @__PURE__ */ new Map();
+const MAX_ENV_KEYS = 5e3;
+function toEnvKey(key) {
+  let envKey = envKeys.get(key);
+  if (envKey === void 0) {
+    envKey = snakeCase(key).toUpperCase();
+    if (envKeys.size < MAX_ENV_KEYS) {
+      envKeys.set(key, envKey);
+    }
+  }
+  return envKey;
+}
 function getEnv(key, opts) {
-  const envKey = snakeCase(key).toUpperCase();
+  const envKey = toEnvKey(key);
   return destr(
     process.env[opts.prefix + envKey] ?? process.env[opts.altPrefix + envKey]
   );
@@ -4279,7 +4585,7 @@ function _expandFromEnv(value) {
 const _inlineRuntimeConfig = {
   "app": {
     "baseURL": "/",
-    "buildId": "b7e0c777-2fc8-4fb6-8a70-f5a5cbb94741",
+    "buildId": "35afad2b-f12d-4b39-b6fc-e246658dfdfc",
     "buildAssetsDir": "/_nuxt/",
     "cdnURL": ""
   },
@@ -4318,7 +4624,7 @@ const _inlineRuntimeConfig = {
   "internalApiAddress": "",
   "authServiceAddress": "",
   "webAddress": "",
-  "rootDir": "/home/radek/files/coding/quickpaste/apps/web/src"
+  "rootDir": "/home/bartok/Coding/quickpaste/apps/web/src"
 };
 const envOptions = {
   prefix: "NITRO_",
@@ -4487,44 +4793,163 @@ getContext("nitro-app", {
   AsyncLocalStorage: void 0
 });
 
+const MAX_DECODE_PASSES = 8;
+const PERCENT_ESCAPE_RE = /%([\da-f]{2})/gi;
+const HAS_PERCENT_ESCAPE_RE = /%[\da-f]{2}/i;
+function canonicalizePath(pathname) {
+  let path = pathname;
+  for (let pass = 0; HAS_PERCENT_ESCAPE_RE.test(path); pass++) {
+    if (pass >= MAX_DECODE_PASSES) {
+      return void 0;
+    }
+    path = path.replace(
+      PERCENT_ESCAPE_RE,
+      (_, hex) => String.fromCharCode(Number.parseInt(hex, 16))
+    );
+  }
+  const segments = [];
+  for (const segment of path.replace(/\\/g, "/").split("/")) {
+    if (segment === "" || segment === ".") {
+      continue;
+    }
+    if (segment === "..") {
+      segments.pop();
+      continue;
+    }
+    segments.push(segment);
+  }
+  return "/" + segments.join("/");
+}
+function whatwgPathname(pathname) {
+  try {
+    return new URL(pathname, "http://_").pathname;
+  } catch {
+    return void 0;
+  }
+}
+const READINGS = [
+  (p) => canonicalizePath(p),
+  (p) => {
+    const whatwg = whatwgPathname(p);
+    return whatwg === void 0 ? void 0 : canonicalizePath(whatwg);
+  }
+];
+function getPathReadings(pathname) {
+  return [.../* @__PURE__ */ new Set([pathname, ...READINGS.map((read) => read(pathname))])];
+}
+function isPathInScope(pathname, base) {
+  if (!base || base === "/") {
+    return true;
+  }
+  for (const read of READINGS) {
+    const canonicalBase = read(base);
+    const canonical = read(pathname);
+    if (canonicalBase === void 0 || canonical === void 0) {
+      return false;
+    }
+    if (canonicalBase === "/") {
+      continue;
+    }
+    if (canonical !== canonicalBase && !canonical.startsWith(canonicalBase + "/")) {
+      return false;
+    }
+  }
+  return true;
+}
+function isTargetInScope(target, targetBase) {
+  return isPathInScope(
+    parseURL(target).pathname || "/",
+    parseURL(targetBase).pathname || ""
+  );
+}
+const LEADING_SEPARATORS_RE = (
+  // eslint-disable-next-line no-control-regex
+  /^(?:[\u0000-\u0020/\\]|%(?:2f|5c|[01][\da-f]|20))+/i
+);
+function normalizeRedirectPath(path) {
+  return path.replace(LEADING_SEPARATORS_RE, "/");
+}
+function resolveRedirectTarget(path, to, stripBase) {
+  if (!to.endsWith("/**")) {
+    return path.includes("?") ? withQuery(to, getQuery$1(path)) : to;
+  }
+  let targetPath = path;
+  if (stripBase) {
+    if (!isPathInScope(path.split("?")[0], stripBase)) {
+      return void 0;
+    }
+    targetPath = withoutBase(targetPath, stripBase);
+  }
+  targetPath = normalizeRedirectPath(targetPath);
+  const targetBase = to.slice(0, -3);
+  if (targetBase && targetBase !== "/" && !isPathInScope(joinURL("/_", targetPath.split("?")[0]), "/_")) {
+    return void 0;
+  }
+  let target = joinURL(targetBase, targetPath);
+  if (!targetBase || targetBase === "/") {
+    target = normalizeRedirectPath(target);
+    if (!target.startsWith("/")) {
+      target = "/" + target;
+    }
+  }
+  if (!isTargetInScope(target, targetBase)) {
+    return void 0;
+  }
+  return target;
+}
+
 const config = useRuntimeConfig();
 const _routeRulesMatcher = toRouteMatcher(
   createRouter$1({ routes: config.nitro.routeRules })
 );
+const _caseInsensitiveMatcher = toRouteMatcher(
+  createRouter$1({
+    routes: createCaseInsensitiveRoutes(config.nitro.routeRules)
+  })
+);
+function createCaseInsensitiveRoutes(routeRules = {}) {
+  const routes = {};
+  for (const [key, rules] of Object.entries(routeRules)) {
+    const route = routes[key.toLowerCase()] ||= {};
+    for (const rule of ["cache", "isr"]) {
+      if (rules[rule] !== void 0 && route[rule] !== false) {
+        route[rule] = rules[rule];
+      }
+    }
+  }
+  return routes;
+}
 function createRouteRulesHandler(ctx) {
   return eventHandler((event) => {
     const routeRules = getRouteRules(event);
     if (routeRules.headers) {
       setHeaders(event, routeRules.headers);
+      if (Object.keys(routeRules.headers).some(
+        (name) => name.toLowerCase() === "cache-control"
+      )) {
+        event.context._nitro.routeRulesCacheControl = getResponseHeader(
+          event,
+          "cache-control"
+        );
+      }
     }
     if (routeRules.redirect) {
-      let target = routeRules.redirect.to;
-      if (target.endsWith("/**")) {
-        let targetPath = event.path;
-        const strpBase = routeRules.redirect._redirectStripBase;
-        if (strpBase) {
-          targetPath = withoutBase(targetPath, strpBase);
-        }
-        target = joinURL(target.slice(0, -3), targetPath);
-      } else if (event.path.includes("?")) {
-        const query = getQuery$1(event.path);
-        target = withQuery(target, query);
+      const target = resolveRedirectTarget(
+        event.path,
+        routeRules.redirect.to,
+        routeRules.redirect._redirectStripBase
+      );
+      if (target === void 0) {
+        throw createError$1({ statusCode: 400 });
       }
       return sendRedirect(event, target, routeRules.redirect.statusCode);
     }
     if (routeRules.proxy) {
-      let target = routeRules.proxy.to;
-      if (target.endsWith("/**")) {
-        let targetPath = event.path;
-        const strpBase = routeRules.proxy._proxyStripBase;
-        if (strpBase) {
-          targetPath = withoutBase(targetPath, strpBase);
-        }
-        target = joinURL(target.slice(0, -3), targetPath);
-      } else if (event.path.includes("?")) {
-        const query = getQuery$1(event.path);
-        target = withQuery(target, query);
-      }
+      const target = resolveRuleTarget(
+        event,
+        routeRules.proxy.to,
+        routeRules.proxy._proxyStripBase
+      );
       return proxyRequest(event, target, {
         fetch: ctx.localFetch,
         ...routeRules.proxy
@@ -4532,14 +4957,68 @@ function createRouteRulesHandler(ctx) {
     }
   });
 }
+function resolveRuleTarget(event, to, stripBase) {
+  if (!to.endsWith("/**")) {
+    if (event.path.includes("?")) {
+      return withQuery(to, getQuery$1(event.path));
+    }
+    return to;
+  }
+  const targetBase = to.slice(0, -3);
+  let targetPath = event.path;
+  if (stripBase) {
+    if (!isPathInScope(event.path.split("?")[0], stripBase)) {
+      throw createError$1({ statusCode: 400 });
+    }
+    targetPath = withoutBase(targetPath, stripBase);
+  } else if (targetPath.startsWith("//")) {
+    targetPath = targetPath.replace(/^\/+/, "/");
+  }
+  const target = joinURL(targetBase, targetPath);
+  if (!isTargetInScope(target, targetBase)) {
+    throw createError$1({ statusCode: 400 });
+  }
+  return target;
+}
+function getRouteRulesPath(event) {
+  event.context._nitro = event.context._nitro || {};
+  if (event.context._nitro.routeRulesPath === void 0) {
+    event.context._nitro.routeRulesPath = withoutBase(
+      event.path.split("?")[0],
+      useRuntimeConfig().app.baseURL
+    );
+  }
+  return event.context._nitro.routeRulesPath;
+}
 function getRouteRules(event) {
   event.context._nitro = event.context._nitro || {};
   if (!event.context._nitro.routeRules) {
     event.context._nitro.routeRules = getRouteRulesForPath(
-      withoutBase(event.path.split("?")[0], useRuntimeConfig().app.baseURL)
+      getRouteRulesPath(event)
     );
   }
   return event.context._nitro.routeRules;
+}
+function getRouteCacheRule(event) {
+  const cache = getRouteRules(event).cache;
+  if (!cache || isRouteRuleDisabled(getRouteRulesPath(event), "cache")) {
+    return void 0;
+  }
+  return cache;
+}
+function isRouteRuleDisabled(path, rule) {
+  for (const reading of getPathReadings(path)) {
+    if (reading === void 0 || getRouteRulesForPath(reading)[rule] === false || _getCaseInsensitiveRules(reading)[rule] === false) {
+      return true;
+    }
+  }
+  return false;
+}
+function _getCaseInsensitiveRules(path) {
+  return defu(
+    {},
+    ..._caseInsensitiveMatcher.matchAll(path.toLowerCase()).reverse()
+  );
 }
 function getRouteRulesForPath(path) {
   return defu({}, ..._routeRulesMatcher.matchAll(path).reverse());
@@ -4590,62 +5069,89 @@ function normalizeCookieHeaders(headers) {
 }
 
 function isJsonRequest(event) {
-  if (hasReqHeader(event, "accept", "text/html")) {
-    return false;
-  }
-  return hasReqHeader(event, "accept", "application/json") || hasReqHeader(event, "user-agent", "curl/") || hasReqHeader(event, "user-agent", "httpie/") || hasReqHeader(event, "sec-fetch-mode", "cors") || event.path.startsWith("/api/") || event.path.endsWith(".json");
+	
+	if (hasReqHeader(event, "accept", "text/html")) {
+		return false;
+	}
+	return hasReqHeader(event, "accept", "application/json") || hasReqHeader(event, "user-agent", "curl/") || hasReqHeader(event, "user-agent", "httpie/") || hasReqHeader(event, "sec-fetch-mode", "cors") || event.path.startsWith("/api/") || event.path.endsWith(".json");
 }
 function hasReqHeader(event, name, includes) {
-  const value = getRequestHeader(event, name);
-  return value && typeof value === "string" && value.toLowerCase().includes(includes);
+	const value = getRequestHeader(event, name);
+	return !!(value && typeof value === "string" && value.toLowerCase().includes(includes));
 }
 
 const errorHandler$0 = (async function errorhandler(error, event, { defaultHandler }) {
-  if (isJsonRequest(event)) {
-    return;
-  }
-  const defaultRes = await defaultHandler(error, event, { json: true });
-  const statusCode = error.statusCode || 500;
-  if (statusCode === 404 && defaultRes.status === 302) {
-    setResponseHeaders(event, defaultRes.headers);
-    setResponseStatus(event, defaultRes.status, defaultRes.statusText);
-    return send(event, JSON.stringify(defaultRes.body, null, 2));
-  }
-  const errorObject = defaultRes.body;
-  const url = new URL(errorObject.url);
-  errorObject.url = url.pathname + url.search + url.hash;
-  errorObject.message ||= "Server Error";
-  errorObject.data ||= error.data;
-  delete defaultRes.headers["content-type"];
-  delete defaultRes.headers["content-security-policy"];
-  setResponseHeaders(event, defaultRes.headers);
-  const reqHeaders = getRequestHeaders(event);
-  const isRenderingError = event.path.startsWith("/__nuxt_error") || !!reqHeaders["x-nuxt-error"];
-  const res = isRenderingError ? null : await useNitroApp().localFetch(
-    withQuery(joinURL(useRuntimeConfig(event).app.baseURL, "/__nuxt_error"), errorObject),
-    {
-      headers: { ...reqHeaders, "x-nuxt-error": "true" },
-      redirect: "manual"
-    }
-  ).catch(() => null);
-  if (event.handled) {
-    return;
-  }
-  if (!res) {
-    const { template } = await import('../_/error-500.mjs');
-    setResponseHeader(event, "Content-Type", "text/html;charset=UTF-8");
-    return send(event, template(errorObject));
-  }
-  const html = await res.text();
-  for (const [header, value] of res.headers.entries()) {
-    setResponseHeader(event, header, value);
-  }
-  setResponseStatus(event, res.status && res.status !== 200 ? res.status : defaultRes.status, res.statusText || defaultRes.statusText);
-  return send(event, html);
+	if (event.handled || isJsonRequest(event)) {
+		
+		return;
+	}
+	
+	const defaultRes = await defaultHandler(error, event, { json: true });
+	
+	const status = error.status || error.statusCode || 500;
+	if (status === 404 && defaultRes.status === 302) {
+		setResponseHeaders(event, defaultRes.headers);
+		setResponseStatus(event, defaultRes.status, defaultRes.statusText);
+		return send(event, JSON.stringify(defaultRes.body, null, 2));
+	}
+	const errorObject = defaultRes.body;
+	
+	const url = new URL(errorObject.url);
+	errorObject.url = withoutBase(url.pathname, useRuntimeConfig(event).app.baseURL) + url.search + url.hash;
+	
+	errorObject.message = error.unhandled ? errorObject.message || "Server Error" : error.message || errorObject.message || "Server Error";
+	
+	errorObject.data ||= error.data;
+	errorObject.statusText ||= error.statusText || error.statusMessage;
+	delete defaultRes.headers["content-type"];
+	delete defaultRes.headers["content-security-policy"];
+	setResponseHeaders(event, defaultRes.headers);
+	
+	const reqHeaders = getRequestHeaders(event);
+	
+	const isRenderingError = event.path.startsWith("/__nuxt_error") || !!reqHeaders["x-nuxt-error"] || !!event.context.nuxt?.["~rendering-error"];
+	if (!isRenderingError) {
+		event.context.nuxt ||= {};
+		event.context.nuxt["~rendering-error"] = true;
+	}
+	
+	const res = isRenderingError ? null : await useNitroApp().localFetch(withQuery(joinURL(useRuntimeConfig(event).app.baseURL, "/__nuxt_error"), errorObject), {
+		headers: {
+			...reqHeaders,
+			"x-nuxt-error": "true"
+		},
+		redirect: "manual"
+	}).catch(() => null);
+	if (event.handled) {
+		return;
+	}
+	
+	if (!res) {
+		const { template } = await import('../_/error-500.mjs');
+		setResponseHeader(event, "Content-Type", "text/html;charset=UTF-8");
+		return send(event, template(errorObject));
+	}
+	const html = await res.text();
+	for (const [header, value] of res.headers.entries()) {
+		if (header === "set-cookie") {
+			appendResponseHeader(event, header, value);
+			continue;
+		}
+		setResponseHeader(event, header, value);
+	}
+	setResponseStatus(event, res.status && res.status !== 200 ? res.status : defaultRes.status, res.statusText || defaultRes.statusText);
+	return send(event, html);
 });
 
 function defineNitroErrorHandler(handler) {
   return handler;
+}
+function shouldDisableErrorCache(event, statusCode) {
+  if (statusCode === 404) {
+    return true;
+  }
+  const cacheControl = getResponseHeader(event, "cache-control");
+  return !cacheControl || cacheControl === event.context._nitro?.routeRulesCacheControl;
 }
 
 const errorHandler$1 = defineNitroErrorHandler(
@@ -4690,7 +5196,7 @@ function defaultHandler(error, event, opts) {
     "content-security-policy": "script-src 'none'; frame-ancestors 'none';"
   };
   setResponseStatus(event, statusCode, statusMessage);
-  if (statusCode === 404 || !getResponseHeader(event, "cache-control")) {
+  if (shouldDisableErrorCache(event, statusCode)) {
     headers["cache-control"] = "no-cache";
   }
   const body = {
@@ -4731,187 +5237,187 @@ const plugins = [
 ];
 
 const assets = {
+  "/_nuxt/B-eIpIuf.js": {
+    "type": "text/javascript; charset=utf-8",
+    "etag": "\"e7c-5Se4yowfouTHmxSDVDPHiGLYYfQ\"",
+    "mtime": "2026-12-10T11:50:39.765Z",
+    "size": 3708,
+    "path": "../public/_nuxt/B-eIpIuf.js"
+  },
+  "/_nuxt/BWQP-E16.js": {
+    "type": "text/javascript; charset=utf-8",
+    "etag": "\"3ad-Jj+LJIZ2tI4/bHyB45mzqBlZyV4\"",
+    "mtime": "2026-12-10T11:50:39.765Z",
+    "size": 941,
+    "path": "../public/_nuxt/BWQP-E16.js"
+  },
   "/favicon.ico": {
     "type": "image/vnd.microsoft.icon",
     "etag": "\"3141e-/hBp+GCbZOw4zyIK0zeA94sxr7k\"",
-    "mtime": "2025-04-08T19:01:53.894Z",
+    "mtime": "2026-12-10T11:50:39.768Z",
     "size": 201758,
     "path": "../public/favicon.ico"
   },
-  "/_nuxt/-_PWHIOt.js": {
+  "/_nuxt/BlC1oIvI.js": {
     "type": "text/javascript; charset=utf-8",
-    "etag": "\"3ad-mayux6NFhJCDzl+Z6waMsKJ7+iI\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 941,
-    "path": "../public/_nuxt/-_PWHIOt.js"
+    "etag": "\"b28d-a2BDIXwNrWNa+l4cGI5V7JBobp8\"",
+    "mtime": "2026-12-10T11:50:39.765Z",
+    "size": 45709,
+    "path": "../public/_nuxt/BlC1oIvI.js"
   },
-  "/_nuxt/3val6XFr.js": {
+  "/_nuxt/BvPHHUGq.js": {
     "type": "text/javascript; charset=utf-8",
-    "etag": "\"8a-Wpgc4Sep9GwMtLcIU4PB4ANfZsw\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 138,
-    "path": "../public/_nuxt/3val6XFr.js"
+    "etag": "\"d2a-9W66136BZ+XRx3mXEwqo5BLC8fM\"",
+    "mtime": "2026-12-10T11:50:39.765Z",
+    "size": 3370,
+    "path": "../public/_nuxt/BvPHHUGq.js"
   },
-  "/_nuxt/BJdMzEnX.js": {
+  "/_nuxt/CZcWsXI2.js": {
     "type": "text/javascript; charset=utf-8",
-    "etag": "\"1e81-1dVK0hCxgBdsxZczNGN7eNm4uOo\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 7809,
-    "path": "../public/_nuxt/BJdMzEnX.js"
+    "etag": "\"8d-0Ch5lu6Le8rLjil7t8HCPQZznBU\"",
+    "mtime": "2026-12-10T11:50:39.765Z",
+    "size": 141,
+    "path": "../public/_nuxt/CZcWsXI2.js"
   },
-  "/_nuxt/Bp6TFz8J.js": {
+  "/_nuxt/DPfNL7ql.js": {
     "type": "text/javascript; charset=utf-8",
-    "etag": "\"b2f-0OFvmQtF5r/9VKFO/Hs8uK/GFhA\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 2863,
-    "path": "../public/_nuxt/Bp6TFz8J.js"
+    "etag": "\"377-dfjdbPDOazKAzh5ojgwKjKMVADg\"",
+    "mtime": "2026-12-10T11:50:39.765Z",
+    "size": 887,
+    "path": "../public/_nuxt/DPfNL7ql.js"
   },
-  "/_nuxt/CFYx16Dx.js": {
+  "/_nuxt/C06EZgDn.js": {
     "type": "text/javascript; charset=utf-8",
-    "etag": "\"367-qg8BCDTqKd9MAH9gm8hZ8tcc9RY\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 871,
-    "path": "../public/_nuxt/CFYx16Dx.js"
+    "etag": "\"2fe5-hB4dbgTinzrnA4zftrgMcVu4e4s\"",
+    "mtime": "2026-12-10T11:50:39.765Z",
+    "size": 12261,
+    "path": "../public/_nuxt/C06EZgDn.js"
   },
-  "/_nuxt/CJmQp01a.js": {
+  "/_nuxt/Ds-i7IP4.js": {
     "type": "text/javascript; charset=utf-8",
-    "etag": "\"1ac-IywHj+CmENqUkk4lfPkIPO6v25M\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 428,
-    "path": "../public/_nuxt/CJmQp01a.js"
-  },
-  "/_nuxt/D9Z8sPH8.js": {
-    "type": "text/javascript; charset=utf-8",
-    "etag": "\"b5da-wOV0EjrzntJc7FwHR+G69iGFang\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 46554,
-    "path": "../public/_nuxt/D9Z8sPH8.js"
-  },
-  "/_nuxt/DNPTJwIn.js": {
-    "type": "text/javascript; charset=utf-8",
-    "etag": "\"12da-5agr1lwuQuu/RtXld5hCLCTUXss\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 4826,
-    "path": "../public/_nuxt/DNPTJwIn.js"
-  },
-  "/_nuxt/Dp9ICUzo.js": {
-    "type": "text/javascript; charset=utf-8",
-    "etag": "\"1ab6db-lYzityPelHT/OI3+Ar89JWmv5YQ\"",
-    "mtime": "2025-04-08T19:01:53.890Z",
-    "size": 1750747,
-    "path": "../public/_nuxt/Dp9ICUzo.js"
+    "etag": "\"2bd6-bpUhHXPNaQ4CMztnDTcmps4g3gg\"",
+    "mtime": "2026-12-10T11:50:39.765Z",
+    "size": 11222,
+    "path": "../public/_nuxt/Ds-i7IP4.js"
   },
   "/_nuxt/UserPanel.BWH5fkQ0.css": {
     "type": "text/css; charset=utf-8",
     "etag": "\"61-bVOtDCPnVXifAigm2OWjYK4lh54\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
+    "mtime": "2026-12-10T11:50:39.765Z",
     "size": 97,
     "path": "../public/_nuxt/UserPanel.BWH5fkQ0.css"
+  },
+  "/_nuxt/DdkfK4hO.js": {
+    "type": "text/javascript; charset=utf-8",
+    "etag": "\"b75-RmAUAdUCwxtXfchtagGRcxowO4I\"",
+    "mtime": "2026-12-10T11:50:39.765Z",
+    "size": 2933,
+    "path": "../public/_nuxt/DdkfK4hO.js"
+  },
+  "/_nuxt/d3OJOvP8.js": {
+    "type": "text/javascript; charset=utf-8",
+    "etag": "\"1a8-kEzgqpe41OfKaXgZM7Ti7UZXo5I\"",
+    "mtime": "2026-12-10T11:50:39.765Z",
+    "size": 424,
+    "path": "../public/_nuxt/d3OJOvP8.js"
   },
   "/_nuxt/_pasteId_.DpYfPH30.css": {
     "type": "text/css; charset=utf-8",
     "etag": "\"74-wbILwOF0hI8lHKSyFyVEx6OC48g\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
+    "mtime": "2026-12-10T11:50:39.765Z",
     "size": 116,
     "path": "../public/_nuxt/_pasteId_.DpYfPH30.css"
   },
-  "/_nuxt/cWKbZq_2.js": {
-    "type": "text/javascript; charset=utf-8",
-    "etag": "\"e95-4Eh9WBZicga6j9vBUFqEZdLlz68\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 3733,
-    "path": "../public/_nuxt/cWKbZq_2.js"
+  "/_nuxt/error-404.ClePOaX4.css": {
+    "type": "text/css; charset=utf-8",
+    "etag": "\"dca-bxJ3jVxKISVS21RRbiv35oHEnFw\"",
+    "mtime": "2026-12-10T11:50:39.766Z",
+    "size": 3530,
+    "path": "../public/_nuxt/error-404.ClePOaX4.css"
   },
-  "/_nuxt/e-yH9GKO.js": {
-    "type": "text/javascript; charset=utf-8",
-    "etag": "\"b67-8DssUxaw2Qt1RV7QRKpcgSijkJE\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 2919,
-    "path": "../public/_nuxt/e-yH9GKO.js"
+  "/_nuxt/error-500.B_OMglLd.css": {
+    "type": "text/css; charset=utf-8",
+    "etag": "\"75a-ega2by581gInHTH8a9XOdOBHRCM\"",
+    "mtime": "2026-12-10T11:50:39.766Z",
+    "size": 1882,
+    "path": "../public/_nuxt/error-500.B_OMglLd.css"
   },
   "/_nuxt/entry.4HJ-uxl_.css": {
     "type": "text/css; charset=utf-8",
     "etag": "\"a4a-c5YSP5yUUqAwAQyCXZil1z0y1P8\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
+    "mtime": "2026-12-10T11:50:39.766Z",
     "size": 2634,
     "path": "../public/_nuxt/entry.4HJ-uxl_.css"
-  },
-  "/_nuxt/error-404.BG5QECVG.css": {
-    "type": "text/css; charset=utf-8",
-    "etag": "\"de4-gQgWuqiZPQnPPV7ra3pwGUMDYEA\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 3556,
-    "path": "../public/_nuxt/error-404.BG5QECVG.css"
-  },
-  "/_nuxt/error-500.BcW2Rd77.css": {
-    "type": "text/css; charset=utf-8",
-    "etag": "\"75c-GKUi8l9lSb/OaTH4OlW3cYcOUFs\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 1884,
-    "path": "../public/_nuxt/error-500.BcW2Rd77.css"
-  },
-  "/_nuxt/hJSzFLvQ.js": {
-    "type": "text/javascript; charset=utf-8",
-    "etag": "\"2be4-f8FwfuHmEvQ+qiZo7L/OLcnuflk\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 11236,
-    "path": "../public/_nuxt/hJSzFLvQ.js"
-  },
-  "/_nuxt/index.BcJG2rUf.css": {
-    "type": "text/css; charset=utf-8",
-    "etag": "\"c9-KYzfsevVR+lk2C6sfQbkikW6tfY\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 201,
-    "path": "../public/_nuxt/index.BcJG2rUf.css"
   },
   "/_nuxt/logo-paste-created.cNci_BLD.css": {
     "type": "text/css; charset=utf-8",
     "etag": "\"67a-Ib/V2Nsi66josIlBMZg9VnU3Kf4\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
+    "mtime": "2026-12-10T11:50:39.766Z",
     "size": 1658,
     "path": "../public/_nuxt/logo-paste-created.cNci_BLD.css"
+  },
+  "/_nuxt/gchVnM2c.js": {
+    "type": "text/javascript; charset=utf-8",
+    "etag": "\"b34-HzkPx0V1AkJGawcziLpcOu+GvS0\"",
+    "mtime": "2026-12-10T11:50:39.766Z",
+    "size": 2868,
+    "path": "../public/_nuxt/gchVnM2c.js"
+  },
+  "/_nuxt/pages.BcJG2rUf.css": {
+    "type": "text/css; charset=utf-8",
+    "etag": "\"c9-KYzfsevVR+lk2C6sfQbkikW6tfY\"",
+    "mtime": "2026-12-10T11:50:39.766Z",
+    "size": 201,
+    "path": "../public/_nuxt/pages.BcJG2rUf.css"
   },
   "/_nuxt/logo-paste-created.wGUnUIZN.svg": {
     "type": "image/svg+xml",
     "etag": "\"7c5b-h3C/3rEhyUIQslWbdhs+g1jBLbU\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
+    "mtime": "2026-12-10T11:50:39.766Z",
     "size": 31835,
     "path": "../public/_nuxt/logo-paste-created.wGUnUIZN.svg"
-  },
-  "/_nuxt/logo-paste-loading.DNBVPCrc.svg": {
-    "type": "image/svg+xml",
-    "etag": "\"7c47-Ah6t3A6JW1UViQ1l5XZdtTICiJw\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 31815,
-    "path": "../public/_nuxt/logo-paste-loading.DNBVPCrc.svg"
-  },
-  "/_nuxt/p0gNah2C.js": {
-    "type": "text/javascript; charset=utf-8",
-    "etag": "\"d3e-AvA0qJhPd2dqrKZ/w3UrYzRC2aI\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
-    "size": 3390,
-    "path": "../public/_nuxt/p0gNah2C.js"
   },
   "/_nuxt/quickpase-icon.D_geJvoW.svg": {
     "type": "image/svg+xml",
     "etag": "\"21e8-Tw5w6+khSsIW+jdybSTvndrTU/8\"",
-    "mtime": "2025-04-08T19:01:53.886Z",
+    "mtime": "2026-12-10T11:50:39.766Z",
     "size": 8680,
     "path": "../public/_nuxt/quickpase-icon.D_geJvoW.svg"
   },
+  "/_nuxt/logo-paste-loading.DNBVPCrc.svg": {
+    "type": "image/svg+xml",
+    "etag": "\"7c47-Ah6t3A6JW1UViQ1l5XZdtTICiJw\"",
+    "mtime": "2026-12-10T11:50:39.766Z",
+    "size": 31815,
+    "path": "../public/_nuxt/logo-paste-loading.DNBVPCrc.svg"
+  },
   "/_nuxt/builds/latest.json": {
     "type": "application/json",
-    "etag": "\"47-eh0Cton7OZNSYkqzCVZgW0M5uHg\"",
-    "mtime": "2025-04-08T19:01:53.874Z",
+    "etag": "\"47-/RqOIAJeuAxao84hMfgKJpSZhfY\"",
+    "mtime": "2026-12-10T11:50:39.755Z",
     "size": 71,
     "path": "../public/_nuxt/builds/latest.json"
   },
-  "/_nuxt/builds/meta/b7e0c777-2fc8-4fb6-8a70-f5a5cbb94741.json": {
+  "/_nuxt/ygv2eZMr.js": {
+    "type": "text/javascript; charset=utf-8",
+    "etag": "\"12da-RCWWVE/2h0rUMNjJ2yuNu9zA0BY\"",
+    "mtime": "2026-12-10T11:50:39.766Z",
+    "size": 4826,
+    "path": "../public/_nuxt/ygv2eZMr.js"
+  },
+  "/_nuxt/BoF5K6H6.js": {
+    "type": "text/javascript; charset=utf-8",
+    "etag": "\"1b2418-pFwHlgkOHpPzuZhsRZuk6kK/f+M\"",
+    "mtime": "2026-12-10T11:50:39.765Z",
+    "size": 1778712,
+    "path": "../public/_nuxt/BoF5K6H6.js"
+  },
+  "/_nuxt/builds/meta/35afad2b-f12d-4b39-b6fc-e246658dfdfc.json": {
     "type": "application/json",
-    "etag": "\"8b-OAbGXbRGqms6YWqgtGZjJoaRj0A\"",
-    "mtime": "2025-04-08T19:01:53.870Z",
-    "size": 139,
-    "path": "../public/_nuxt/builds/meta/b7e0c777-2fc8-4fb6-8a70-f5a5cbb94741.json"
+    "etag": "\"58-3KP038TcVnbx93PZN8/poYInNoQ\"",
+    "mtime": "2026-12-10T11:50:39.752Z",
+    "size": 88,
+    "path": "../public/_nuxt/builds/meta/35afad2b-f12d-4b39-b6fc-e246658dfdfc.json"
   }
 };
 
@@ -5020,7 +5526,11 @@ const dirname = function(p) {
 
 function readAsset (id) {
   const serverDir = dirname(fileURLToPath(globalThis._importMeta_.url));
-  return promises.readFile(resolve(serverDir, assets[id].path))
+  // Public dirs might be pruned after the build (uploaded to a CDN, sourcemaps
+  // stripped), so a manifest entry with no file behind it reads as absent, not broken.
+  return promises.readFile(resolve(serverDir, assets[id].path)).catch((error) => {
+    if (error?.code !== 'ENOENT') { throw error }
+  })
 }
 
 const publicAssetBases = {"/_nuxt/builds/meta/":{"maxAge":31536000},"/_nuxt/builds/":{"maxAge":1},"/_nuxt/":{"maxAge":31536000}};
@@ -5041,7 +5551,7 @@ function getAsset (id) {
 
 const METHODS = /* @__PURE__ */ new Set(["HEAD", "GET"]);
 const EncodingMap = { gzip: ".gz", br: ".br" };
-const _32aZbA = eventHandler((event) => {
+const _aanI4b = eventHandler((event) => {
   if (event.method && !METHODS.has(event.method)) {
     return;
   }
@@ -5056,9 +5566,6 @@ const _32aZbA = eventHandler((event) => {
     ...encodingHeader.split(",").map((e) => EncodingMap[e.trim()]).filter(Boolean).sort(),
     ""
   ];
-  if (encodings.length > 1) {
-    appendResponseHeader(event, "Vary", "Accept-Encoding");
-  }
   for (const encoding of encodings) {
     for (const _id of [id + encoding, joinURL(id, "index.html" + encoding)]) {
       const _asset = getAsset(_id);
@@ -5072,12 +5579,12 @@ const _32aZbA = eventHandler((event) => {
   if (!asset) {
     if (isPublicAssetURL(id)) {
       removeResponseHeader(event, "Cache-Control");
-      throw createError$1({
-        statusMessage: "Cannot find static asset " + id,
-        statusCode: 404
-      });
+      throw createError$1({ statusCode: 404 });
     }
     return;
+  }
+  if (asset.encoding !== void 0) {
+    appendResponseHeader(event, "Vary", "Accept-Encoding");
   }
   const ifNotMatch = getRequestHeader(event, "if-none-match") === asset.etag;
   if (ifNotMatch) {
@@ -5105,25 +5612,642 @@ const _32aZbA = eventHandler((event) => {
   if (asset.size > 0 && !getResponseHeader(event, "Content-Length")) {
     setResponseHeader(event, "Content-Length", asset.size);
   }
-  return readAsset(id);
+  const data = readAsset(id);
+  return typeof data?.then === "function" ? data.then(
+    (resolved) => assertAssetData(event, resolved)
+  ) : assertAssetData(event, data);
+});
+function assertAssetData(event, data) {
+  if (data === null || data === void 0) {
+    removeResponseHeader(event, "Cache-Control");
+    throw createError$1({ statusCode: 404 });
+  }
+  return data;
+}
+
+const VueResolver = (_, value) => {
+  return isRef(value) ? toValue(value) : value;
+};
+
+const headSymbol = "usehead";
+// @__NO_SIDE_EFFECTS__
+function vueInstall(head) {
+  const plugin = {
+    install(app) {
+      app.config.globalProperties.$unhead = head;
+      app.config.globalProperties.$head = head;
+      app.provide(headSymbol, head);
+    }
+  };
+  return plugin.install;
+}
+
+// @__NO_SIDE_EFFECTS__
+function injectHead() {
+  if (hasInjectionContext()) {
+    const instance = inject(headSymbol);
+    if (instance) {
+      return instance;
+    }
+  }
+  throw new Error("useHead() was called without provide context, ensure you call it through the setup() function.");
+}
+function useHead(input, options = {}) {
+  const head = options.head || /* @__PURE__ */ injectHead();
+  return head.ssr ? head.push(input || {}, options) : clientUseHead(head, input, options);
+}
+function clientUseHead(head, input, options = {}) {
+  const scope = getCurrentScope();
+  if (scope && !scope.active)
+    return { patch() {
+    }, dispose() {
+    }, _poll() {
+    } };
+  const deactivated = ref(false);
+  let entry;
+  watchEffect(() => {
+    const i = deactivated.value ? {} : walkResolver(input, VueResolver);
+    if (entry) {
+      entry.patch(i);
+    } else {
+      entry = head.push(i, options);
+    }
+  });
+  const vm = getCurrentInstance();
+  if (vm) {
+    onBeforeUnmount(() => {
+      entry.dispose();
+    });
+    onDeactivated(() => {
+      deactivated.value = true;
+    });
+    onActivated(() => {
+      deactivated.value = false;
+    });
+  }
+  return entry;
+}
+
+// @__NO_SIDE_EFFECTS__
+function resolveUnrefHeadInput(input) {
+  return walkResolver(input, VueResolver);
+}
+
+function computeIslandHash(name, serializedProps, context, source) {
+  let parsed;
+  try {
+    parsed = JSON.parse(serializedProps);
+  } catch {
+    parsed = serializedProps;
+  }
+  return hash$1([name, parsed, context, source]).replace(/[-_]/g, "");
+}
+
+const appHead = {"meta":[{"name":"viewport","content":"width=device-width, initial-scale=1"},{"charset":"utf-8"}],"link":[],"style":[],"script":[],"noscript":[]};
+
+const appRootTag = "div";
+
+const appRootAttrs = {"id":"__nuxt"};
+
+const appTeleportTag = "div";
+
+const appTeleportAttrs = {"id":"teleports"};
+
+const appId = "nuxt-app";
+
+const MAX_ISLAND_BODY_BYTES = 64 * 1024;
+
+const MAX_ISLAND_PROP_DEPTH = 64;
+
+function exceedsMaxDepth(raw, maxDepth = MAX_ISLAND_PROP_DEPTH) {
+	let depth = 0;
+	let inString = false;
+	let escaped = false;
+	for (let i = 0; i < raw.length; i++) {
+		const ch = raw[i];
+		if (inString) {
+			if (escaped) {
+				escaped = false;
+			} else if (ch === "\\") {
+				escaped = true;
+			} else if (ch === "\"") {
+				inString = false;
+			}
+			continue;
+		}
+		if (ch === "\"") {
+			inString = true;
+		} else if (ch === "{" || ch === "[") {
+			if (++depth > maxDepth) {
+				return true;
+			}
+		} else if (ch === "}" || ch === "]") {
+			if (depth > 0) {
+				depth--;
+			}
+		}
+	}
+	return false;
+}
+
+function exceedsMaxBytes(raw, maxBytes = MAX_ISLAND_BODY_BYTES) {
+	return Buffer.byteLength(raw, "utf8") > maxBytes;
+}
+
+const NUXT_RUNTIME_PAYLOAD_EXTRACTION = false;
+
+// @__NO_SIDE_EFFECTS__
+function createHead(options = {}) {
+  const head = createHead$1({
+    ...options,
+    propResolvers: [VueResolver]
+  });
+  head.install = vueInstall(head);
+  return head;
+}
+
+const unheadOptions = {
+  disableDefaults: true,
+  disableCapoSorting: false,
+  plugins: [DeprecationsPlugin, PromisesPlugin, TemplateParamsPlugin, AliasSortingPlugin],
+};
+
+function encodeEventPath(path) {
+	const queryIndex = path.indexOf("?");
+	if (queryIndex === -1) {
+		return encodePath(path);
+	}
+	return encodePath(path.slice(0, queryIndex)) + path.slice(queryIndex);
+}
+function createSSRContext(event) {
+	const url = encodeEventPath(event.path);
+	const ssrContext = {
+		url,
+		event,
+		runtimeConfig: useRuntimeConfig(event),
+		noSSR: event.context.nuxt?.noSSR || (false),
+		head: createHead(unheadOptions),
+		error: false,
+		nuxt: undefined,
+		payload: {},
+		["~payloadReducers"]: Object.create(null),
+		modules: new Set()
+	};
+	return ssrContext;
+}
+function setSSRError(ssrContext, error) {
+	ssrContext.error = true;
+	ssrContext.payload = { error };
+	ssrContext.url = error.url;
+}
+
+function baseURL() {
+	
+	return useRuntimeConfig().app.baseURL;
+}
+function buildAssetsDir() {
+	
+	return useRuntimeConfig().app.buildAssetsDir;
+}
+function buildAssetsURL(...path) {
+	return joinRelativeURL(publicAssetsURL(), buildAssetsDir(), ...path);
+}
+function publicAssetsURL(...path) {
+	
+	const app = useRuntimeConfig().app;
+	const publicBase = app.cdnURL || app.baseURL;
+	return path.length ? joinRelativeURL(publicBase, ...path) : publicBase;
+}
+
+// @ts-expect-error private property consumed by vite-generated url helpers
+globalThis.__buildAssetsURL = buildAssetsURL;
+// @ts-expect-error private property consumed by vite-generated url helpers
+globalThis.__publicAssetsURL = publicAssetsURL;
+const APP_ROOT_OPEN_TAG = `<${appRootTag}${propsToString(appRootAttrs)}>`;
+const APP_ROOT_CLOSE_TAG = `</${appRootTag}>`;
+// @ts-expect-error file will be produced after app build
+const getServerEntry = () => import('../build/server.mjs').then((r) => r.default || r);
+// @ts-expect-error file will be produced after app build
+const getPrecomputedDependencies = () => import('../build/client.precomputed.mjs').then((r) => r.default || r).then((r) => typeof r === "function" ? r() : r);
+
+const getSSRRenderer = lazyCachedFunction(async () => {
+	
+	const createSSRApp = await getServerEntry();
+	if (!createSSRApp) {
+		throw new Error("Server bundle is not available");
+	}
+	
+	const precomputed = await getPrecomputedDependencies();
+	
+	const renderer = createRenderer(createSSRApp, {
+		precomputed,
+		manifest: undefined,
+		renderToString: renderToString$1,
+		buildAssetsURL
+	});
+	async function renderToString$1(input, context) {
+		const html = await renderToString(input, context);
+		return APP_ROOT_OPEN_TAG + html + APP_ROOT_CLOSE_TAG;
+	}
+	return renderer;
 });
 
-const _lazy_M_632x = () => import('../routes/user/deleteAccount.mjs');
-const _lazy_4T4nYp = () => import('../routes/user/generatePermaKey.mjs');
-const _lazy_fWDRC3 = () => import('../routes/user/login/finalize.mjs');
-const _lazy_1r5O3U = () => import('../routes/user/login/github.mjs');
-const _lazy_OVBOkP = () => import('../routes/user/logout.mjs');
-const _lazy_pxTmJM = () => import('../routes/renderer.mjs').then(function (n) { return n.r; });
+const getSPARenderer = lazyCachedFunction(async () => {
+	const precomputed = await getPrecomputedDependencies();
+	// @ts-expect-error virtual file
+	const spaTemplate = await import('../virtual/_virtual_spa-template.mjs').then((r) => r.template).catch(() => "").then((r) => {
+		{
+			return APP_ROOT_OPEN_TAG + r + APP_ROOT_CLOSE_TAG;
+		}
+	});
+	
+	const renderer = createRenderer(() => () => {}, {
+		precomputed,
+		manifest: undefined,
+		renderToString: () => spaTemplate,
+		buildAssetsURL
+	});
+	const result = await renderer.renderToString({});
+	const renderToString = (ssrContext) => {
+		const config = useRuntimeConfig(ssrContext.event);
+		ssrContext.modules ||= new Set();
+		ssrContext.payload.serverRendered = false;
+		ssrContext.config = {
+			public: config.public,
+			app: config.app
+		};
+		return Promise.resolve(result);
+	};
+	return {
+		rendererContext: renderer.rendererContext,
+		renderToString
+	};
+});
+function lazyCachedFunction(fn) {
+	let res = null;
+	return () => {
+		if (res === null) {
+			res = fn().catch((err) => {
+				res = null;
+				throw err;
+			});
+		}
+		return res;
+	};
+}
+function getRenderer(ssrContext) {
+	return ssrContext.noSSR ? getSPARenderer() : getSSRRenderer();
+}
+// @ts-expect-error file will be produced after app build
+const getSSRStyles = lazyCachedFunction(() => import('../build/styles.mjs').then((r) => r.default || r));
+
+async function renderInlineStyles(usedModules) {
+	const styleMap = await getSSRStyles();
+	const inlinedStyles = new Set();
+	for (const mod of usedModules) {
+		if (mod in styleMap && styleMap[mod]) {
+			for (const style of await styleMap[mod]()) {
+				inlinedStyles.add(style);
+			}
+		}
+	}
+	return Array.from(inlinedStyles).map((style) => ({ innerHTML: style }));
+}
+
+// @ts-expect-error virtual file
+const ROOT_NODE_REGEX = new RegExp(`^<${appRootTag}[^>]*>([\\s\\S]*)<\\/${appRootTag}>$`);
+
+function getServerComponentHTML(body) {
+	const match = body.match(ROOT_NODE_REGEX);
+	return match?.[1] || body;
+}
+const SSR_SLOT_TELEPORT_MARKER = /^uid=([^;]*);slot=(.*)$/;
+const SSR_CLIENT_TELEPORT_MARKER = /^uid=([^;]*);client=(.*)$/;
+const SSR_CLIENT_SLOT_MARKER = /^island-slot=([^;]*);(.*)$/;
+function getSlotIslandResponse(ssrContext) {
+	if (!ssrContext.islandContext || !Object.keys(ssrContext.islandContext.slots).length) {
+		return undefined;
+	}
+	const response = {};
+	for (const [name, slot] of Object.entries(ssrContext.islandContext.slots)) {
+		response[name] = {
+			...slot,
+			fallback: ssrContext.teleports?.[`island-fallback=${name}`]
+		};
+	}
+	return response;
+}
+function getClientIslandResponse(ssrContext) {
+	if (!ssrContext.islandContext || !Object.keys(ssrContext.islandContext.components).length) {
+		return undefined;
+	}
+	const response = {};
+	for (const [clientUid, component] of Object.entries(ssrContext.islandContext.components)) {
+		
+		let html = ssrContext.teleports?.[clientUid]?.replaceAll("<!--teleport start anchor-->", "") || "";
+		
+		if (!html && ssrContext.teleports) {
+			for (const [key, value] of Object.entries(ssrContext.teleports)) {
+				const [, , componentUid] = key.match(SSR_CLIENT_TELEPORT_MARKER) ?? [];
+				if (componentUid === clientUid) {
+					html = value.replaceAll("<!--teleport start anchor-->", "");
+					break;
+				}
+			}
+		}
+		response[clientUid] = {
+			...component,
+			html,
+			slots: getComponentSlotTeleport(clientUid, ssrContext.teleports ?? {})
+		};
+	}
+	return response;
+}
+function getComponentSlotTeleport(clientUid, teleports) {
+	const entries = Object.entries(teleports);
+	const slots = {};
+	for (const [key, value] of entries) {
+		const match = key.match(SSR_CLIENT_SLOT_MARKER);
+		if (match) {
+			const [, id, slot] = match;
+			if (!slot || clientUid !== id) {
+				continue;
+			}
+			slots[slot] = value;
+		}
+	}
+	return slots;
+}
+function replaceIslandTeleports(ssrContext, html) {
+	const { teleports, islandContext } = ssrContext;
+	if (islandContext || !teleports) {
+		return html;
+	}
+	for (const key in teleports) {
+		const matchClientComp = key.match(SSR_CLIENT_TELEPORT_MARKER);
+		if (matchClientComp) {
+			const [, uid, clientId] = matchClientComp;
+			if (!uid || !clientId) {
+				continue;
+			}
+			html = html.replace(new RegExp(` data-island-uid="${uid}" data-island-component="${clientId}"[^>]*>`), (full) => {
+				return full + teleports[key];
+			});
+			continue;
+		}
+		const matchSlot = key.match(SSR_SLOT_TELEPORT_MARKER);
+		if (matchSlot) {
+			const [, uid, slot] = matchSlot;
+			if (!uid || !slot) {
+				continue;
+			}
+			html = html.replace(new RegExp(` data-island-uid="${uid}" data-island-slot="${slot}"[^>]*>`), (full) => {
+				return full + teleports[key];
+			});
+		}
+	}
+	return html;
+}
+
+const ISLAND_SUFFIX_RE = /\.json(?:\?.*)?$/;
+const handler = defineEventHandler(async (event) => {
+	setResponseHeaders(event, {
+		"content-type": "application/json;charset=utf-8",
+		"x-powered-by": "Nuxt"
+	});
+	{
+		return toResponse(event, await renderIsland(event));
+	}
+});
+function toResponse(event, result) {
+	return "raw" in result ? returnIslandResponse(event, result.raw) : result;
+}
+async function renderIsland(event) {
+	const nitroApp = useNitroApp();
+	const islandContext = await getIslandContext(event);
+	const ssrContext = {
+		...createSSRContext(event),
+		islandContext,
+		noSSR: false,
+		url: islandContext.url
+	};
+	
+	const renderer = await getSSRRenderer();
+	const renderResult = await renderer.renderToString(ssrContext).catch(async (err) => {
+		if (ssrContext["~renderResponse"] && err?.message === "skipping render") {
+			return {};
+		}
+		await ssrContext.nuxt?.hooks.callHook("app:error", err);
+		throw err;
+	});
+	
+	
+	await ssrContext.nuxt?.hooks.callHook("app:rendered", {
+		ssrContext,
+		renderResult
+	});
+	if (ssrContext["~renderResponse"]) {
+		const response = ssrContext["~renderResponse"];
+		if (response.statusCode && response.statusCode >= 400) {
+			throw createError$1({
+				statusCode: response.statusCode,
+				statusMessage: response.statusMessage
+			});
+		}
+		return { raw: response };
+	}
+	
+	if (ssrContext.payload?.error) {
+		throw ssrContext.payload.error;
+	}
+	const inlinedStyles = await renderInlineStyles(ssrContext.modules ?? []);
+	if (inlinedStyles.length) {
+		ssrContext.head.push({ style: inlinedStyles });
+	}
+	const islandHead = {};
+	for (const entry of ssrContext.head.entries.values()) {
+		
+		for (const [key, value] of Object.entries(resolveUnrefHeadInput(entry.input))) {
+			const currentValue = islandHead[key];
+			if (Array.isArray(currentValue)) {
+				currentValue.push(...value);
+			} else {
+				islandHead[key] = value;
+			}
+		}
+	}
+	
+	islandHead.link ||= [];
+	islandHead.style ||= [];
+	const islandResponse = {
+		id: islandContext.id,
+		head: islandHead,
+		html: getServerComponentHTML(renderResult.html),
+		components: getClientIslandResponse(ssrContext),
+		slots: getSlotIslandResponse(ssrContext)
+	};
+	await nitroApp.hooks.callHook("render:island", islandResponse, {
+		event,
+		islandContext
+	});
+	return islandResponse;
+}
+function returnIslandResponse(event, response) {
+	for (const header in response.headers || {}) {
+		setResponseHeader(event, header, response.headers[header]);
+	}
+	if (response.statusCode) {
+		setResponseStatus(event, response.statusCode, response.statusMessage);
+	}
+	return response.body;
+}
+const ISLAND_PATH_PREFIX = "/__nuxt_island/";
+const VALID_COMPONENT_NAME_RE = /^[a-z][\w.-]*$/i;
+
+
+async function readGuardedIslandBody(event) {
+	const contentLength = Number(getRequestHeader(event, "content-length"));
+	if (contentLength > MAX_ISLAND_BODY_BYTES) {
+		throw createError$1({
+			statusCode: 413,
+			statusMessage: "Island request body too large"
+		});
+	}
+	
+	
+	let received = 0;
+	let raw = "";
+	let overflowed = false;
+	const stream = getRequestWebStream(event);
+	if (stream) {
+		const decoder = new TextDecoder();
+		const reader = stream.getReader();
+		try {
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) {
+					break;
+				}
+				received += value.byteLength;
+				if (received > MAX_ISLAND_BODY_BYTES) {
+					
+					
+					
+					overflowed = true;
+					continue;
+				}
+				raw += decoder.decode(value, { stream: true });
+			}
+		} finally {
+			reader.releaseLock();
+		}
+		raw += decoder.decode();
+	}
+	if (overflowed) {
+		throw createError$1({
+			statusCode: 413,
+			statusMessage: "Island request body too large"
+		});
+	}
+	if (!raw) {
+		return {};
+	}
+	if (exceedsMaxDepth(raw)) {
+		throw createError$1({
+			statusCode: 400,
+			statusMessage: "Island request body too deeply nested"
+		});
+	}
+	return destr(raw) || {};
+}
+async function getIslandContext(event) {
+	let url = event.path || "";
+	url.replace(/\?.*$/, "");
+	if (!url.startsWith(ISLAND_PATH_PREFIX)) {
+		throw createError$1({
+			statusCode: 400,
+			statusMessage: "Invalid island request path"
+		});
+	}
+	const componentParts = url.substring(ISLAND_PATH_PREFIX.length).replace(ISLAND_SUFFIX_RE, "").split("_");
+	const hashId = componentParts.length > 1 ? componentParts.pop() : undefined;
+	const componentName = componentParts.join("_");
+	if (!componentName || !VALID_COMPONENT_NAME_RE.test(componentName)) {
+		throw createError$1({
+			statusCode: 400,
+			statusMessage: "Invalid island component name"
+		});
+	}
+	const rawContext = event.method === "GET" ? getQuery(event) : await readGuardedIslandBody(event);
+	const serializedProps = typeof rawContext?.props === "string" ? rawContext.props : "{}";
+	
+	
+	if (exceedsMaxBytes(serializedProps)) {
+		throw createError$1({
+			statusCode: 413,
+			statusMessage: "Island request props too large"
+		});
+	}
+	if (exceedsMaxDepth(serializedProps)) {
+		throw createError$1({
+			statusCode: 400,
+			statusMessage: "Island request props too deeply nested"
+		});
+	}
+	
+	
+	const clientContext = {};
+	if (rawContext && typeof rawContext === "object") {
+		for (const key in rawContext) {
+			if (key !== "props") {
+				clientContext[key] = rawContext[key];
+			}
+		}
+	}
+	const parsed = destr(serializedProps);
+	if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+		throw createError$1({
+			statusCode: 400,
+			statusMessage: "Invalid island request props"
+		});
+	}
+	const parsedProps = parsed;
+	
+	
+	const expectedHash = computeIslandHash(componentName, serializedProps, clientContext, undefined);
+	if (!hashId || hashId !== expectedHash) {
+		throw createError$1({
+			statusCode: 400,
+			statusMessage: "Invalid island request hash"
+		});
+	}
+	return {
+		url: typeof rawContext?.url === "string" ? rawContext.url : "/",
+		id: hashId,
+		name: componentName,
+		props: parsedProps,
+		slots: {},
+		components: {}
+	};
+}
+
+const _lazy_AEiG9c = () => import('../routes/user/deleteAccount.mjs');
+const _lazy__PpdJg = () => import('../routes/user/generatePermaKey.mjs');
+const _lazy_uJFHhq = () => import('../routes/user/login/finalize.mjs');
+const _lazy_YFEjKw = () => import('../routes/user/login/github.mjs');
+const _lazy_gKNa_H = () => import('../routes/user/logout.mjs');
+const _lazy_B9oj65 = () => import('../routes/renderer.mjs');
 
 const handlers = [
-  { route: '', handler: _32aZbA, lazy: false, middleware: true, method: undefined },
-  { route: '/user/deleteAccount', handler: _lazy_M_632x, lazy: true, middleware: false, method: undefined },
-  { route: '/user/generatePermaKey', handler: _lazy_4T4nYp, lazy: true, middleware: false, method: undefined },
-  { route: '/user/login/finalize', handler: _lazy_fWDRC3, lazy: true, middleware: false, method: undefined },
-  { route: '/user/login/github', handler: _lazy_1r5O3U, lazy: true, middleware: false, method: undefined },
-  { route: '/user/logout', handler: _lazy_OVBOkP, lazy: true, middleware: false, method: undefined },
-  { route: '/__nuxt_error', handler: _lazy_pxTmJM, lazy: true, middleware: false, method: undefined },
-  { route: '/**', handler: _lazy_pxTmJM, lazy: true, middleware: false, method: undefined }
+  { route: '', handler: _aanI4b, lazy: false, middleware: true, method: undefined },
+  { route: '/user/deleteAccount', handler: _lazy_AEiG9c, lazy: true, middleware: false, method: undefined },
+  { route: '/user/generatePermaKey', handler: _lazy__PpdJg, lazy: true, middleware: false, method: undefined },
+  { route: '/user/login/finalize', handler: _lazy_uJFHhq, lazy: true, middleware: false, method: undefined },
+  { route: '/user/login/github', handler: _lazy_YFEjKw, lazy: true, middleware: false, method: undefined },
+  { route: '/user/logout', handler: _lazy_gKNa_H, lazy: true, middleware: false, method: undefined },
+  { route: '/__nuxt_error', handler: _lazy_B9oj65, lazy: true, middleware: false, method: undefined },
+  { route: '/__nuxt_island/**', handler: handler, lazy: false, middleware: false, method: undefined },
+  { route: '/**', handler: _lazy_B9oj65, lazy: true, middleware: false, method: undefined }
 ];
 
 function createNitroApp() {
@@ -5154,6 +6278,8 @@ function createNitroApp() {
       const fetchContext = event.node.req?.__unenv__;
       if (fetchContext?._platform) {
         event.context = {
+          _platform: fetchContext?._platform,
+          // #3335
           ...fetchContext._platform,
           ...event.context
         };
@@ -5196,12 +6322,15 @@ function createNitroApp() {
     preemptive: true
   });
   const nodeHandler = toNodeListener(h3App);
-  const localCall = (aRequest) => b(nodeHandler, aRequest);
+  const localCall = (aRequest) => b(
+    nodeHandler,
+    aRequest
+  );
   const localFetch = (input, init) => {
     if (!input.toString().startsWith("/")) {
       return globalThis.fetch(input, init);
     }
-    return O(
+    return C(
       nodeHandler,
       input,
       init
@@ -5214,6 +6343,9 @@ function createNitroApp() {
   });
   globalThis.$fetch = $fetch;
   h3App.use(createRouteRulesHandler({ localFetch }));
+  const hasCacheRules = Object.values(config.nitro.routeRules || {}).some(
+    (rule) => rule.cache
+  );
   for (const h of handlers) {
     let handler = h.lazy ? lazyEventHandler(h.handler) : h.handler;
     if (h.middleware || !h.route) {
@@ -5223,14 +6355,8 @@ function createNitroApp() {
       );
       h3App.use(middlewareBase, handler);
     } else {
-      const routeRules = getRouteRulesForPath(
-        h.route.replace(/:\w+|\*\*/g, "_")
-      );
-      if (routeRules.cache) {
-        handler = cachedEventHandler(handler, {
-          group: "nitro/routes",
-          ...routeRules.cache
-        });
+      if (hasCacheRules) {
+        handler = withRouteRulesCache(handler);
       }
       router.use(h.route, handler, h.method);
     }
@@ -5245,6 +6371,32 @@ function createNitroApp() {
     captureError
   };
   return app;
+}
+function withRouteRulesCache(handler) {
+  const cachedHandlers = /* @__PURE__ */ new Map();
+  const _handler = eventHandler((event) => {
+    const cacheRule = getRouteCacheRule(event);
+    if (!cacheRule) {
+      return handler(event);
+    }
+    const key = JSON.stringify(cacheRule);
+    let cachedHandler = cachedHandlers.get(key);
+    if (!cachedHandler) {
+      cachedHandler = cachedEventHandler(handler, {
+        group: "nitro/routes",
+        ...cacheRule
+      });
+      cachedHandlers.set(key, cachedHandler);
+    }
+    return cachedHandler(event);
+  });
+  if (handler.__resolve__) {
+    _handler.__resolve__ = handler.__resolve__;
+  }
+  if (handler.__websocket__) {
+    _handler.__websocket__ = handler.__websocket__;
+  }
+  return _handler;
 }
 function runNitroPlugins(nitroApp2) {
   for (const plugin of plugins) {
@@ -5299,53 +6451,6 @@ function defineRenderHandler(render) {
     }
     return ctx.response.body;
   });
-}
-
-function parse(str, options) {
-  if (typeof str !== "string") {
-    throw new TypeError("argument str must be a string");
-  }
-  const obj = {};
-  const opt = options || {};
-  const dec = opt.decode || decode;
-  let index = 0;
-  while (index < str.length) {
-    const eqIdx = str.indexOf("=", index);
-    if (eqIdx === -1) {
-      break;
-    }
-    let endIdx = str.indexOf(";", index);
-    if (endIdx === -1) {
-      endIdx = str.length;
-    } else if (endIdx < eqIdx) {
-      index = str.lastIndexOf(";", eqIdx - 1) + 1;
-      continue;
-    }
-    const key = str.slice(index, eqIdx).trim();
-    if (opt?.filter && !opt?.filter(key)) {
-      index = endIdx + 1;
-      continue;
-    }
-    if (void 0 === obj[key]) {
-      let val = str.slice(eqIdx + 1, endIdx).trim();
-      if (val.codePointAt(0) === 34) {
-        val = val.slice(1, -1);
-      }
-      obj[key] = tryDecode(val, dec);
-    }
-    index = endIdx + 1;
-  }
-  return obj;
-}
-function decode(str) {
-  return str.includes("%") ? decodeURIComponent(str) : str;
-}
-function tryDecode(str, decode2) {
-  try {
-    return decode2(str);
-  } catch {
-    return str;
-  }
 }
 
 const debug = (...args) => {
@@ -5404,7 +6509,7 @@ function GracefulShutdown(server, opts) {
   function destroy(socket, force = false) {
     if (socket._isIdle && isShuttingDown || force) {
       socket.destroy();
-      if (socket.server instanceof ft.Server) {
+      if (socket.server instanceof http.Server) {
         delete connections[socket._connectionId];
       } else {
         delete secureConnections[socket._connectionId];
@@ -5598,7 +6703,8 @@ const cert = process.env.NITRO_SSL_CERT;
 const key = process.env.NITRO_SSL_KEY;
 const nitroApp = useNitroApp();
 const server = cert && key ? new Server({ key, cert }, toNodeListener(nitroApp.h3App)) : new Server$1(toNodeListener(nitroApp.h3App));
-const port = destr(process.env.NITRO_PORT || process.env.PORT) || 3e3;
+const _port = destr(process.env.NITRO_PORT || process.env.PORT);
+const port = _port === 0 ? 0 : _port || 3e3;
 const host = process.env.NITRO_HOST || process.env.HOST;
 const path = process.env.NITRO_UNIX_SOCKET;
 const listener = server.listen(path ? { path } : { port, host }, (err) => {
@@ -5620,5 +6726,5 @@ trapUnhandledNodeErrors();
 setupGracefulShutdown(listener, nitroApp);
 const nodeServer = {};
 
-export { executeAsync as A, parseQuery as B, withTrailingSlash as C, withoutTrailingSlash as D, getRequestHeaders as E, klona as F, parse as G, getRequestHeader as H, isEqual as I, getCookie as J, nodeServer as K, setCookie as a, deleteCookie as b, getResponseStatus as c, defineEventHandler as d, defineRenderHandler as e, getQuery as f, getResponseStatusText as g, createError$1 as h, getRouteRules as i, joinRelativeURL as j, useNitroApp as k, destr as l, createHooks as m, getContext as n, createRouter$1 as o, parseCookies as p, defu as q, readBody as r, sendRedirect as s, toRouteMatcher as t, useRuntimeConfig as u, hasProtocol as v, joinURL as w, withQuery as x, sanitizeStatusCode as y, isScriptProtocol as z };
+export { $fetch as $, hasProtocol as A, isScriptProtocol as B, joinURL as C, useHead as D, parseQuery as E, getRequestHeader as F, destr as G, isEqual as H, withQuery as I, sanitizeStatusCode as J, parseURL as K, encodePath as L, decodePath as M, NUXT_RUNTIME_PAYLOAD_EXTRACTION as N, headSymbol as O, getContext as P, getCookie as Q, withTrailingSlash as R, withoutTrailingSlash as S, baseURL as T, defu as U, createHooks as V, executeAsync as W, nodeServer as X, setCookie as a, deleteCookie as b, appId as c, defineEventHandler as d, defineRenderHandler as e, buildAssetsURL as f, publicAssetsURL as g, appTeleportTag as h, appTeleportAttrs as i, getQuery as j, createError$1 as k, createSSRContext as l, appHead as m, setSSRError as n, getRouteRules as o, parseCookies as p, getRenderer as q, renderInlineStyles as r, sendRedirect as s, replaceIslandTeleports as t, useRuntimeConfig as u, getResponseStatusText as v, getResponseStatus as w, useNitroApp as x, getRequestHeaders as y, klona as z };
 //# sourceMappingURL=nitro.mjs.map

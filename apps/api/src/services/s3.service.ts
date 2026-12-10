@@ -21,7 +21,10 @@ const s3Client = new S3Client({
         accessKeyId: s3Config.accessKey
     },
     endpoint: s3Config.endpoint,
-    forcePathStyle: true
+    forcePathStyle: true,
+    // SDK >= 3.729 adds CRC checksums by default, which some S3-compatible providers reject
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED"
 }) as NodeJsClient<S3Client>;
 
 async function uploadFile(name: string, file: string): Promise<CompleteMultipartUploadCommandOutput> {

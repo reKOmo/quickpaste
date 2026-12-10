@@ -7,6 +7,12 @@ import 'node:fs';
 import 'node:path';
 import 'node:crypto';
 import 'node:url';
+import 'unhead/server';
+import 'unhead/utils';
+import 'vue';
+import 'unhead/plugins';
+import 'vue-bundle-renderer/runtime';
+import 'vue/server-renderer';
 
 const logout = defineEventHandler(async (e) => {
   deleteCookie(e, "quickpaste_auth");
